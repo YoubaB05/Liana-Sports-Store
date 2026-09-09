@@ -114,7 +114,15 @@ const productSeed = {
     "لون أسود سهل التنسيق",
     "الدفع عند الاستلام عبر الجزائر",
   ],
-  imageUrls: [],
+  imageUrls: [
+    "/product-assets/magnetic-bag-gym.webp",
+    "/product-assets/magnetic-bag-detail.jpg",
+    "/product-assets/magnetic-bag-wear.jpg",
+    "/product-assets/magnetic-bag-infographic.jpg",
+    "/product-assets/magnetic-bag-bottle.jpg",
+    "/product-assets/magnetic-bag-rack.jpg",
+    "/product-assets/magnetic-bag-night.jpg",
+  ],
   specs: [
     {
       label: "Material",
@@ -150,6 +158,14 @@ async function ensureSeedData() {
 
       if (existingProduct.length === 0) {
         await db.insert(productsTable).values(productSeed);
+      } else {
+        await db
+          .update(productsTable)
+          .set({
+            imageUrls: productSeed.imageUrls,
+            updatedAt: new Date(),
+          })
+          .where(eq(productsTable.slug, productSeed.slug));
       }
 
       const existingRates = await db
@@ -205,9 +221,9 @@ router.get("/storefront", async (_req, res, next) => {
 
     res.json(
       GetStorefrontResponse.parse({
-        brand: "Windstyle",
-        tagline: "Move with your essentials. Stay ready.",
-        taglineArabic: "خليك جاهز لكل تمرينة، وكل نهار.",
+        brand: "Liana",
+        tagline: "Sport essentials for every move.",
+        taglineArabic: "كل ما تحتاجيه للحركة، في مكان واحد.",
         phone: "+213 000 000 000",
         whatsapp: "+213 000 000 000",
         featuredProduct: toProductResponse(product),

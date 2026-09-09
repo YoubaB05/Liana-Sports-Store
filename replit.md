@@ -1,6 +1,6 @@
-# Windstyle Sports Store
+# Liana Sports Store
 
-Windstyle is a mobile-first Algerian sports accessories shop focused on cash-on-delivery sales for its magnetic gym bag.
+Liana is a mobile-first Algerian sports accessories shop launching with a magnetic gym bag and expanding into additional categories.
 
 ## Run & Operate
 
@@ -26,7 +26,8 @@ Windstyle is a mobile-first Algerian sports accessories shop focused on cash-on-
 - `artifacts/api-server/src/routes/storefront.ts` — storefront, order, delivery, analytics-event, and admin endpoints
 - `lib/api-spec/openapi.yaml` — source of truth for the generated API client and Zod contracts
 - `lib/db/src/schema/store.ts` — PostgreSQL schema for products, delivery rates, orders, and first-party events
-- `artifacts/windstyle-store/src/index.css` — Windstyle visual tokens and global styling
+- `artifacts/windstyle-store/src/index.css` — Liana visual tokens and global styling
+- `artifacts/windstyle-store/public/product-assets/` — attached Liana logo variants and magnetic gym bag imagery
 
 ## Architecture decisions
 
@@ -38,7 +39,8 @@ Windstyle is a mobile-first Algerian sports accessories shop focused on cash-on-
 
 ## Product
 
-- Arabic-first mixed-language storefront for Windstyle
+- Arabic-first mixed-language storefront for Liana
+- Homepage category discovery for future sports-accessories collections
 - Shop homepage and dedicated magnetic gym bag landing page
 - On-page COD checkout with wilaya, commune, address, delivery type, quantity, and total
 - Admin order operations with status workflow and summary metrics
@@ -47,7 +49,7 @@ Windstyle is a mobile-first Algerian sports accessories shop focused on cash-on-
 ## User preferences
 
 - The user prefers Arabic as the main copy flow, with necessary French/English ecommerce expressions mixed in naturally.
-- The primary launch product is a black magnetic gym bag priced at 3,900 DA; photos and exact dimensions/material still need replacing or confirming.
+- The primary launch product is a black magnetic gym bag priced at 3,900 DA; exact dimensions/material still need confirming.
 
 ## Gotchas
 

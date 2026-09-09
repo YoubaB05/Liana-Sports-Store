@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronRight, CircleAlert, MapPin, PackageCheck, Phone, RefreshCw, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, CircleAlert, Dumbbell, MapPin, PackageCheck, Phone, RefreshCw, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { Link, Route, Switch, useLocation, useParams, Router as WouterRouter } from 'wouter';
 import {
   DeliveryType,
@@ -31,22 +31,34 @@ import NotFound from '@/pages/not-found';
 const queryClient = new QueryClient();
 const money = (value: number) => `${new Intl.NumberFormat('fr-DZ').format(value)} DA`;
 const productSlug = 'magnetic-gym-bag';
+const BAG_IMAGES = [
+  '/product-assets/magnetic-bag-gym.webp',
+  '/product-assets/magnetic-bag-detail.jpg',
+  '/product-assets/magnetic-bag-wear.jpg',
+  '/product-assets/magnetic-bag-infographic.jpg',
+  '/product-assets/magnetic-bag-bottle.jpg',
+  '/product-assets/magnetic-bag-rack.jpg',
+  '/product-assets/magnetic-bag-night.jpg',
+];
 
 function Brand({ dark = false }: { dark?: boolean }) {
-  return <Link href="/" className="brand" data-testid="link-brand"><span className="brand-mark">W</span><span>windstyle<span style={{ color: 'hsl(var(--primary))' }}>.</span></span></Link>;
+  return <Link href="/" className="brand" data-testid="link-brand">
+    <img className={`brand-logo ${dark ? 'dark-logo' : ''}`} src={dark ? '/product-assets/liana-logo-embroidered.jpg' : '/product-assets/liana-logo.jpg'} alt="Liana" />
+    <span className="brand-wordmark">liana<span style={{ color: 'hsl(var(--primary))' }}>.</span></span>
+  </Link>;
 }
 
 function ShopNav({ dark = false }: { dark?: boolean }) {
   return <header className={dark ? 'admin-nav' : ''}><div className="container nav"><Brand dark={dark} /><nav className="nav-links">
     <Link href="/product/magnetic-gym-bag" data-testid="link-nav-product">Le sac signature</Link>
-    <a href="#why" data-testid="link-nav-why">Pourquoi Windstyle</a>
+    <Link href="/#categories" data-testid="link-nav-categories">Les essentiels</Link>
     {dark ? <Link href="/" data-testid="link-nav-store">Retour boutique</Link> : <Link href="/admin" data-testid="link-nav-admin">Admin</Link>}
   </nav></div></header>;
 }
 
-function ProductArt({ product, className = '' }: { product?: Product; className?: string }) {
-  const image = product?.imageUrls?.[0];
-  return <div className={className}>{image ? <img src={image} alt={product?.nameArabic || 'Windstyle magnetic gym bag'} /> : <div className="bag-shape" />}</div>;
+function ProductArt({ product, className = '', src }: { product?: Product; className?: string; src?: string }) {
+  const image = src || BAG_IMAGES[0] || product?.imageUrls?.[0];
+  return <div className={className}>{image ? <img src={image} alt={product?.nameArabic || 'Liana magnetic gym bag'} /> : <div className="bag-shape" />}</div>;
 }
 
 function Home() {
@@ -63,35 +75,48 @@ function Home() {
     <main>
       <section className="hero"><div className="container hero-grid">
         <div className="hero-copy">
-          <div className="eyebrow">Algeria · sport essentials</div>
-          <h1 className="display">خفيف في يدك.<br /><em>قوي في يومك.</em></h1>
-          <p>{storefront.taglineArabic || 'شنطة رياضية ذكية، مصممة للحركة.'} <br /><span>{storefront.tagline || 'Le sac qui suit votre rythme, sans compromis.'}</span></p>
-          <div className="hero-actions"><Link href={`/product/${product.slug}`} className="button button-primary" data-testid="button-hero-shop">اكتشف الشنطة <ChevronRight size={17} /></Link><a href="#why" className="button button-ghost" data-testid="link-hero-why">شوف علاش</a></div>
+          <div className="eyebrow">Liana · sport accessories</div>
+          <h1 className="display">خليك حاضر.<br /><em>لكل حركة.</em></h1>
+          <p>{storefront.taglineArabic || 'أكسسوارات رياضية ذكية، مصممة للحركة.'} <br /><span>{storefront.tagline || 'Des essentiels qui suivent votre rythme.'}</span></p>
+          <div className="hero-actions"><a href="#categories" className="button button-primary" data-testid="button-hero-discover">اكتشف Liana <ArrowUpRight size={17} /></a><Link href={`/product/${product.slug}`} className="button button-ghost" data-testid="button-hero-shop">شوف أول drop <ChevronRight size={17} /></Link></div>
           <div className="hero-note"><ShieldCheck size={15} /> الدفع عند الاستلام · Livraison partout en Algérie</div>
         </div>
-        <div className="visual-wrap"><div className="visual-card"><ProductArt product={product} /><div className="visual-sticker">NEW DROP<br />3,900 DA</div></div></div>
+        <div className="visual-wrap"><div className="visual-card"><ProductArt product={product} src={BAG_IMAGES[0]} /><div className="visual-sticker">FIRST DROP<br />{money(product.priceDa)}</div></div></div>
       </div></section>
       <div className="trust-strip"><div className="container trust-grid">
         <div className="trust-item"><Truck size={19} /><span>Livraison à domicile ou bureau</span></div>
         <div className="trust-item"><ShieldCheck size={19} /><span>الدفع عند الاستلام، بدون مخاطرة</span></div>
         <div className="trust-item"><PackageCheck size={19} /><span>Produit vérifié avant expédition</span></div>
       </div></div>
-      <section className="section" id="why"><div className="container">
-        <div className="section-head"><div><div className="eyebrow">A smarter daily carry</div><h2 className="display">مصممة للـ<br />move.</h2></div><p>Windstyle بدأت بقطعة واحدة فقط. لأننا نفضل نركز على حاجة واحدة ونخدموها صح — من أول zip حتى آخر مشوار.</p></div>
-        <div className="product-teaser"><div className="teaser-art"><ProductArt product={product} /></div><div className="teaser-copy"><div className="eyebrow">The first Windstyle piece</div><h3 className="display">{product.nameArabic || product.name}</h3><p>{product.descriptionArabic || product.description}</p><div className="price-row"><span className="price">{money(product.priceDa)}</span>{product.compareAtPriceDa && <span className="old-price">{money(product.compareAtPriceDa)}</span>}</div><Link href={`/product/${product.slug}`} className="button button-primary" data-testid="button-teaser-order">نحبها <ShoppingBag size={16} /></Link></div></div>
+      <section className="section" id="categories"><div className="container">
+        <div className="section-head"><div><div className="eyebrow">La boutique, en mouvement</div><h2 className="display">قطعة لكل<br />routine.</h2></div><p>Liana تجمع les accessoires اللي يخليو الحركة اليومية أبسط. نبدأو بالـ gym، والباقي جاي في وقته.</p></div>
+        <div className="category-grid">
+          <Link href={`/product/${product.slug}`} className="category-card" data-testid="card-category-training"><div><div className="category-number">01 / NOW</div><h3>Training<br />essentials</h3><p>Le sac magnétique · disponible</p></div><span className="category-arrow"><ArrowUpRight size={17} /></span></Link>
+          <div className="category-card" data-testid="card-category-recovery"><div><div className="category-number">02 / SOON</div><h3>Recovery<br />kit</h3><p>Coming soon</p></div><span className="category-arrow"><ArrowUpRight size={17} /></span></div>
+          <div className="category-card" data-testid="card-category-travel"><div><div className="category-number">03 / SOON</div><h3>On the<br />road</h3><p>Coming soon</p></div><span className="category-arrow"><ArrowUpRight size={17} /></span></div>
+        </div>
+      </div></section>
+      <section className="section" style={{ paddingTop: 4 }}><div className="container">
+        <div className="section-head"><div><div className="eyebrow">Drop 01 · Magnetic</div><h2 className="display">أول قطعة.<br />نفس كبير.</h2></div><p>قطعة واحدة باش نبدأو. استعملها في salle، في الطريق، ولا في نهارك العادي.</p></div>
+        <div className="product-teaser"><div className="teaser-art"><ProductArt product={product} src={BAG_IMAGES[2]} /></div><div className="teaser-copy"><div className="eyebrow">The first Liana piece</div><h3 className="display">{product.nameArabic || product.name}</h3><p>{product.descriptionArabic || product.description}</p><div className="price-row"><span className="price">{money(product.priceDa)}</span>{product.compareAtPriceDa && <span className="old-price">{money(product.compareAtPriceDa)}</span>}</div><Link href={`/product/${product.slug}`} className="button button-primary" data-testid="button-teaser-order">نحبها <ShoppingBag size={16} /></Link></div></div>
       </div></section>
       <section className="section" style={{ paddingTop: 20 }}><div className="container"><div className="feature-grid">
+        <Feature icon={<Dumbbell size={23} />} title="For the real routine" text="Gym، bureau، café. شكل نظيف ومساحة محسوبة باش ما تحملش زيادة." />
         <Feature icon={<ShieldCheck size={23} />} title="Magnetic, not compliqué" text="فتحة مغناطيسية سريعة. تفتح، تحط، وتخرج — حتى كي تكون مستعجل." />
-        <Feature icon={<ShoppingBag size={23} />} title="One bag. All day." text="Gym، bureau، café. شكل نظيف ومساحة محسوبة باش ما تحملش زيادة." />
         <Feature icon={<MapPin size={23} />} title="Born in Algeria" text="فكرة محلية، توصيل محلي، وخدمة تسمعلك بالدارجة والفرنسية." />
       </div></div></section>
-      <section className="quote-block"><div className="container"><blockquote>“ماشي غير sac de sport. هي القطعة اللي تخليك حاضر لأي حاجة جاية.”</blockquote><cite>— Windstyle, made for your next move.</cite></div></section>
+      <section className="coming-section"><div className="container"><div className="coming-row">
+        <div className="coming-item"><div className="coming-label">NEXT / 02</div><h3>Recovery</h3><p>Pieces for before and after your session.</p></div>
+        <div className="coming-item"><div className="coming-label">NEXT / 03</div><h3>Daily carry</h3><p>أكسسوارات للنهار كامل، bientôt.</p></div>
+        <div className="coming-item"><div className="coming-label">NEXT / 04</div><h3>Outdoor</h3><p>Ready when the route changes.</p></div>
+      </div></div></section>
+      <section className="quote-block"><div className="container"><blockquote>“ماشي غير sac de sport. هي القطعة اللي تخليك حاضر لأي حاجة جاية.”</blockquote><cite>— Liana, made for your next move.</cite></div></section>
     </main>
-    <footer className="footer"><div className="container footer-inner"><span>© 2025 Windstyle. Alger, Algérie.</span><span>Instagram · Facebook · COD disponible</span></div></footer>
+    <footer className="footer"><div className="container footer-inner"><span>© 2025 Liana. Alger, Algérie.</span><span>Instagram · Facebook · COD disponible</span></div></footer>
   </div>;
 }
 
-function Feature({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+function Feature({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
   return <article className="feature-card">{icon}<h3>{title}</h3><p>{text}</p></article>;
 }
 
@@ -118,7 +143,7 @@ function ProductPage() {
   if (isLoading) return <div className="page-shell"><div className="landing-header"><ShopNav dark /></div><main className="container product-layout"><div className="skeleton" style={{ height: 550 }} /><div className="skeleton" style={{ height: 550 }} /></main></div>;
   if (isError || !product) return <div className="page-shell"><div className="landing-header"><ShopNav dark /></div><main className="container error-state" style={{ marginTop: 80 }}><CircleAlert size={30} /><h2>المنتج غير متاح</h2><button className="button button-primary" onClick={() => refetch()} data-testid="button-retry-product">Réessayer</button></main></div>;
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!wilayaCode || !form.consent || form.customerName.trim().length < 2 || form.phone.trim().length < 9 || form.commune.trim().length < 2 || form.address.trim().length < 4) return;
     track.mutate({ data: { name: EventInputName.checkout_started, productSlug: product.slug, path: `/product/${product.slug}`, source: 'direct', campaign: null, metadata: { quantity } } });
@@ -128,7 +153,7 @@ function ProductPage() {
   };
 
   return <div className="page-shell landing-main fade-in"><div className="landing-header"><ShopNav dark /></div><main className="container product-layout">
-    <div className="gallery"><div className="gallery-main"><ProductArt product={{ ...product, imageUrls: product.imageUrls?.slice(selectedImage, selectedImage + 1) }} /></div><div className="gallery-thumbs">{(product.imageUrls?.length ? product.imageUrls : [null]).map((image, index) => <button key={image || index} className={`gallery-thumb ${selectedImage === index ? 'active' : ''}`} onClick={() => setSelectedImage(index)} data-testid={`button-gallery-image-${index}`}>{image ? <img src={image} alt="" /> : <div className="bag-shape" />}</button>)}</div></div>
+    <div className="gallery"><div className="gallery-main"><ProductArt product={product} src={BAG_IMAGES[selectedImage]} /></div><div className="gallery-thumbs">{BAG_IMAGES.map((image, index) => <button key={image} className={`gallery-thumb ${selectedImage === index ? 'active' : ''}`} onClick={() => setSelectedImage(index)} data-testid={`button-gallery-image-${index}`}><img src={image} alt={`Liana magnetic gym bag view ${index + 1}`} /></button>)}</div></div>
     <div className="product-info"><div className="eyebrow">{product.category || 'Daily sport essential'} · {product.available ? 'En stock' : 'Rupture de stock'}</div><h1 className="display">{product.name}</h1><p className="arabic-name">{product.nameArabic}</p><p className="product-description">{product.descriptionArabic || product.description}</p><div className="price-large">{money(product.priceDa)} {product.compareAtPriceDa && <span className="old-price" style={{ fontSize: 16, fontFamily: 'var(--app-font-sans)', marginLeft: 7 }}>{money(product.compareAtPriceDa)}</span>}</div><div className="product-meta"><span className="meta-pill">Color · {product.color || 'Black'}</span><span className="meta-pill">COD disponible</span><span className="meta-pill">Stock · {product.stock} pièces</span></div>
       {submittedOrder ? <div className="success-card"><div className="success-icon"><Check size={28} /></div><h2>Commande confirmée.</h2><p>Merci {submittedOrder.customerName}. Votre commande <strong>#{submittedOrder.orderNumber}</strong> est bien reçue. On vous appelle bientôt pour confirmer.</p><Link href="/" className="button button-dark" data-testid="link-success-home">Retour à l'accueil</Link></div> : <form className="checkout-card" onSubmit={handleSubmit}><h2>اطلبها الآن</h2><p className="subheading">Remplissez vos infos — on s'occupe du reste.</p><div className="form-grid">
         <div className="field full"><label htmlFor="customerName">الاسم الكامل · Nom complet</label><input id="customerName" value={form.customerName} onChange={(e) => setField('customerName', e.target.value)} placeholder="Ex. Sara Benali" data-testid="input-customer-name" required /></div>
@@ -153,7 +178,7 @@ function Admin() {
   const { data: orders = [], isLoading: ordersLoading, isError: ordersError, refetch: refetchOrders } = useListAdminOrders(params, { query: { queryKey: getListAdminOrdersQueryKey(params) } });
   const updateOrder = useUpdateAdminOrder();
   const updateStatus = (order: Order, status: OrderStatus) => updateOrder.mutate({ id: order.id, data: { status } }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListAdminOrdersQueryKey() }); queryClient.invalidateQueries({ queryKey: getGetAdminSummaryQueryKey() }); } });
-  return <div className="admin-shell"><ShopNav dark /><main className="container"><div className="admin-top"><div><div className="eyebrow">Windstyle operations</div><h1 className="display">Bonjour, team.</h1><p>Suivez chaque commande, sans perdre le fil.</p></div><button className="button admin-refresh" onClick={() => { refetchSummary(); refetchOrders(); }} data-testid="button-refresh-admin"><RefreshCw size={15} /> Actualiser</button></div>
+  return <div className="admin-shell"><ShopNav dark /><main className="container"><div className="admin-top"><div><div className="eyebrow">Liana operations</div><h1 className="display">Bonjour, team.</h1><p>Suivez chaque commande, sans perdre le fil.</p></div><button className="button admin-refresh" onClick={() => { refetchSummary(); refetchOrders(); }} data-testid="button-refresh-admin"><RefreshCw size={15} /> Actualiser</button></div>
     {summaryError ? <div className="error-state"><CircleAlert size={23} /><p>Les statistiques n'ont pas pu charger.</p><button className="button admin-refresh" onClick={() => refetchSummary()} data-testid="button-retry-summary">Réessayer</button></div> : <div className="metric-grid">
       <Metric label="Commandes totales" value={summaryLoading ? '—' : summary?.totalOrders ?? 0} detail={`${summary?.eventCount ?? 0} visites enregistrées`} /><Metric label="À traiter" value={summaryLoading ? '—' : summary?.newOrders ?? 0} detail="Nouvelles commandes" /><Metric label="Livrées" value={summaryLoading ? '—' : summary?.deliveredOrders ?? 0} detail={`${summary?.conversionRate ?? 0}% conversion`} /><Metric label="Chiffre d'affaires" value={summaryLoading ? '—' : money(summary?.revenueDa ?? 0)} detail={`${summary?.confirmedOrders ?? 0} confirmées`} />
     </div>}

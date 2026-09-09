@@ -1,6 +1,6 @@
-# [Project name]
+# Windstyle Sports Store
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Windstyle is a mobile-first Algerian sports accessories shop focused on cash-on-delivery sales for its magnetic gym bag.
 
 ## Run & Operate
 
@@ -22,23 +22,37 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/windstyle-store/src/` — public storefront, product landing page, COD checkout, and operations dashboard
+- `artifacts/api-server/src/routes/storefront.ts` — storefront, order, delivery, analytics-event, and admin endpoints
+- `lib/api-spec/openapi.yaml` — source of truth for the generated API client and Zod contracts
+- `lib/db/src/schema/store.ts` — PostgreSQL schema for products, delivery rates, orders, and first-party events
+- `artifacts/windstyle-store/src/index.css` — Windstyle visual tokens and global styling
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The first release is a single-product funnel, not a generic multi-product catalog; each future product can get its own landing route.
+- Checkout is cash-on-delivery and stays on the product page to reduce friction from social-ad traffic.
+- Wilaya delivery fees are data-driven so operations can adjust them without changing the checkout UI.
+- Conversion events are stored first-party in PostgreSQL and preserve source/campaign attribution for later ad integrations.
+- Product specs intentionally mark uncertain supplier details as pending confirmation rather than inventing claims.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Arabic-first mixed-language storefront for Windstyle
+- Shop homepage and dedicated magnetic gym bag landing page
+- On-page COD checkout with wilaya, commune, address, delivery type, quantity, and total
+- Admin order operations with status workflow and summary metrics
+- First-party tracking for page views, product views, checkout starts, and order submissions
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- The user prefers Arabic as the main copy flow, with necessary French/English ecommerce expressions mixed in naturally.
+- The primary launch product is a black magnetic gym bag priced at 3,900 DA; photos and exact dimensions/material still need replacing or confirming.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Run `pnpm run typecheck:libs` after changing `lib/db` or regenerating the API client before checking leaf packages.
+- The public admin route is an MVP operations surface and still needs real admin authentication before a public launch.
 
 ## Pointers
 

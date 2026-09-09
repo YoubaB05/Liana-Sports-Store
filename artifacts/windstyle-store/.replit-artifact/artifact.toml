@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Windstyle Sports Store"
+description = "A mobile-first Algerian sports accessories shop for Windstyle, focused on converting Facebook and Instagram traffic into confirmed cash-on-delivery orders for a magnetic gym bag."
+version = "1.0.0"
+id = "artifacts/windstyle-store"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22393
+
+[services.development]
+run = "pnpm --filter @workspace/windstyle-store run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/windstyle-store", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/windstyle-store/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22393"
+BASE_PATH = "/"

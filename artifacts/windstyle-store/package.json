@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/windstyle-store",
+  "name": "@workspace/liana-store",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -73,5 +73,9 @@
     "vite": "catalog:",
     "wouter": "^3.3.5",
     "zod": "catalog:"
+  },
+  "optionalDependencies": {
+    "@tailwindcss/oxide-win32-x64-msvc": "4.3.3",
+    "lightningcss-win32-x64-msvc": "1.32.0"
   }
 }

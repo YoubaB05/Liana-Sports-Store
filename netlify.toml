@@ -1,0 +1,13 @@
+[build]
+  command = "corepack pnpm install --frozen-lockfile && corepack pnpm --filter @workspace/liana-store run build"
+  publish = "artifacts/windstyle-store/dist/public"
+
+[build.environment]
+  NODE_VERSION = "24"
+  BASE_PATH = "/"
+  PORT = "22393"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

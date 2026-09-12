@@ -3,6 +3,7 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { createRateLimit } from "./middlewares/rate-limit";
 
 const app: Express = express();
 
@@ -25,9 +26,12 @@ app.use(
     },
   }),
 );
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(cors({ origin: process.env.PUBLIC_ORIGIN?.split(",").map((origin) => origin.trim()) || true }));
+app.use(express.json({ limit: "32kb" }));
+app.use(express.urlencoded({ extended: true, limit: "32kb" }));
+
+app.use("/api/orders", createRateLimit({ windowMs: 15 * 60 * 1000, limit: 8, message: "Too many order attempts. Please try again later." }));
+app.use("/api/events", createRateLimit({ windowMs: 60 * 1000, limit: 120, message: "Too many analytics events. Please try again later." }));
 
 app.use("/api", router);
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
-import { and, count, desc, eq, sum } from "drizzle-orm";
+import { and, count, desc, eq, sql, sum } from "drizzle-orm";
 import {
   CreateEventBody,
   CreateEventResponse,
@@ -24,6 +24,7 @@ import {
   ordersTable,
   productsTable,
 } from "@workspace/db";
+import { requireAdminAuth } from "../middlewares/admin-auth";
 
 const router: IRouter = Router();
 
@@ -103,16 +104,18 @@ const productSeed = {
   descriptionArabic:
     "حقيبة عملية للرياضة والاستعمال اليومي. الفتحة المغناطيسية تخليك توصل لأغراضك بسرعة وبطريقة منظمة.",
   highlights: [
-    "Magnetic quick-access opening",
-    "Comfortable backpack carry",
-    "One black color, easy to style",
-    "Cash on delivery across Algeria",
+    "Ouverture magnétique à accès rapide",
+    "Port confortable en sac à dos",
+    "Une couleur noire, facile à associer",
+    "Paiement à la livraison partout en Algérie",
+    "La matière et les dimensions seront confirmées avant le lancement",
   ],
   highlightsArabic: [
     "فتحة مغناطيسية للوصول السريع",
     "تلبسها كحقيبة ظهر بكل راحة",
     "لون أسود سهل التنسيق",
     "الدفع عند الاستلام عبر الجزائر",
+    "الخامة والأبعاد قيد التأكيد قبل الإطلاق",
   ],
   imageUrls: [
     "/product-assets/magnetic-bag-gym.webp",
@@ -224,8 +227,8 @@ router.get("/storefront", async (_req, res, next) => {
         brand: "Liana",
         tagline: "Sport essentials for every move.",
         taglineArabic: "كل ما تحتاجيه للحركة، في مكان واحد.",
-        phone: "+213 000 000 000",
-        whatsapp: "+213 000 000 000",
+        phone: process.env.STORE_PHONE ?? "",
+        whatsapp: process.env.STORE_WHATSAPP ?? "",
         featuredProduct: toProductResponse(product),
       }),
     );
@@ -278,58 +281,92 @@ router.post("/orders", async (req, res, next) => {
     }
 
     const body = parsed.data;
-    const [product] = await db
-      .select()
-      .from(productsTable)
-      .where(eq(productsTable.slug, body.productSlug))
-      .limit(1);
-    const [rate] = await db
-      .select()
-      .from(deliveryRatesTable)
-      .where(eq(deliveryRatesTable.wilayaCode, body.wilayaCode))
-      .limit(1);
-
-    if (!product || !product.available || product.stock < body.quantity) {
-      res.status(400).json({ error: "This product is currently unavailable" });
+    const normalizedPhone = body.phone.replace(/[\s()-]/g, "");
+    const hasValidPhone = /^\+?213(?:5|6|7)\d{8}$/.test(normalizedPhone)
+      || /^0(?:5|6|7)\d{8}$/.test(normalizedPhone);
+    if (
+      body.customerName.trim().length < 2
+      || !hasValidPhone
+      || body.commune.trim().length < 2
+      || body.address.trim().length < 4
+    ) {
+      res.status(400).json({ error: "Please provide valid customer and delivery details" });
       return;
     }
 
-    if (!rate) {
-      res.status(400).json({ error: "Please choose a valid wilaya" });
+    const result = await db.transaction(async (tx) => {
+      const [product] = await tx
+        .select()
+        .from(productsTable)
+        .where(eq(productsTable.slug, body.productSlug))
+        .limit(1);
+      const [rate] = await tx
+        .select()
+        .from(deliveryRatesTable)
+        .where(eq(deliveryRatesTable.wilayaCode, body.wilayaCode))
+        .limit(1);
+
+      if (!product || !product.available) {
+        return { error: "This product is currently unavailable" as const };
+      }
+      if (!rate) {
+        return { error: "Please choose a valid wilaya" as const };
+      }
+
+      const [reserved] = await tx
+        .update(productsTable)
+        .set({
+          stock: sql`${productsTable.stock} - ${body.quantity}`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(productsTable.id, product.id),
+            sql`${productsTable.stock} >= ${body.quantity}`,
+          ),
+        )
+        .returning({ id: productsTable.id });
+
+      if (!reserved) {
+        return { error: "This product is currently unavailable" as const };
+      }
+
+      const deliveryFeeDa =
+        body.deliveryType === "home"
+          ? rate.homeDeliveryDa
+          : rate.bureauDeliveryDa;
+      const order = {
+        orderNumber: `LIANA-${randomUUID().slice(0, 8).toUpperCase()}`,
+        productSlug: product.slug,
+        productName: product.name,
+        quantity: body.quantity,
+        productPriceDa: product.priceDa,
+        deliveryFeeDa,
+        totalDa: product.priceDa * body.quantity + deliveryFeeDa,
+        customerName: body.customerName.trim(),
+        phone: normalizedPhone,
+        wilayaCode: rate.wilayaCode,
+        wilaya: rate.wilaya,
+        commune: body.commune.trim(),
+        address: body.address.trim(),
+        deliveryType: body.deliveryType,
+        status: "new",
+        notes: body.notes?.trim() || null,
+        internalNote: null,
+        source: body.source,
+        campaign: body.campaign,
+      } as const;
+
+      const [created] = await tx.insert(ordersTable).values(order).returning();
+      return { order: created };
+    });
+
+    if ("error" in result) {
+      res.status(400).json({ error: result.error });
       return;
     }
 
-    const deliveryFeeDa =
-      body.deliveryType === "home"
-        ? rate.homeDeliveryDa
-        : rate.bureauDeliveryDa;
-    const order = {
-      orderNumber: `WS-${randomUUID().slice(0, 8).toUpperCase()}`,
-      productSlug: product.slug,
-      productName: product.name,
-      quantity: body.quantity,
-      productPriceDa: product.priceDa,
-      deliveryFeeDa,
-      totalDa: product.priceDa * body.quantity + deliveryFeeDa,
-      customerName: body.customerName.trim(),
-      phone: body.phone.trim(),
-      wilayaCode: rate.wilayaCode,
-      wilaya: rate.wilaya,
-      commune: body.commune.trim(),
-      address: body.address.trim(),
-      deliveryType: body.deliveryType,
-      status: "new",
-      notes: body.notes?.trim() || null,
-      internalNote: null,
-      source: body.source,
-      campaign: body.campaign,
-    } as const;
-
-    const [created] = await db
-      .insert(ordersTable)
-      .values(order)
-      .returning();
-    res.status(201).json(toOrderResponse(created));
+    res.status(201).json(toOrderResponse(result.order));
   } catch (error) {
     next(error);
   }
@@ -349,7 +386,7 @@ router.post("/events", async (req, res, next) => {
   }
 });
 
-router.get("/admin/orders", async (req, res, next) => {
+router.get("/admin/orders", requireAdminAuth, async (req, res, next) => {
   try {
     await ensureSeedData();
     const parsed = ListAdminOrdersQueryParams.parse(req.query);
@@ -363,7 +400,7 @@ router.get("/admin/orders", async (req, res, next) => {
   }
 });
 
-router.patch("/admin/orders/:id", async (req, res, next) => {
+router.patch("/admin/orders/:id", requireAdminAuth, async (req, res, next) => {
   try {
     const { id } = UpdateAdminOrderParams.parse(req.params);
     const body = UpdateAdminOrderBody.parse(req.body);
@@ -390,7 +427,7 @@ router.patch("/admin/orders/:id", async (req, res, next) => {
   }
 });
 
-router.get("/admin/summary", async (_req, res, next) => {
+router.get("/admin/summary", requireAdminAuth, async (_req, res, next) => {
   try {
     await ensureSeedData();
     const [total] = await db.select({ value: count() }).from(ordersTable);
@@ -440,7 +477,7 @@ router.get("/admin/summary", async (_req, res, next) => {
         deliveredOrders: Number(delivered?.value ?? 0),
         refusedOrders: Number(refused?.value ?? 0),
         revenueDa: Number(revenue?.value ?? 0),
-        conversionRate,
+        conversionRate: conversionRate * 100,
         eventCount: viewCount,
       }),
     );

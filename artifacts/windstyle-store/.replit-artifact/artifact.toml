@@ -1,7 +1,7 @@
 kind = "web"
 previewPath = "/"
-title = "Windstyle Sports Store"
-description = "A mobile-first Algerian sports accessories shop for Windstyle, focused on converting Facebook and Instagram traffic into confirmed cash-on-delivery orders for a magnetic gym bag."
+title = "Liana Sports Store"
+description = "A mobile-first Algerian sports accessories shop for Liana, focused on cash-on-delivery orders for a growing range of sports essentials."
 version = "1.0.0"
 id = "artifacts/windstyle-store"
 router = "path"
@@ -12,10 +12,10 @@ paths = [ "/" ]
 localPort = 22393
 
 [services.development]
-run = "pnpm --filter @workspace/windstyle-store run dev"
+run = "pnpm --filter @workspace/liana-store run dev"
 
 [services.production]
-build = [ "pnpm", "--filter", "@workspace/windstyle-store", "run", "build" ]
+build = [ "pnpm", "--filter", "@workspace/liana-store", "run", "build" ]
 serve = "static"
 publicDir = "artifacts/windstyle-store/dist/public"
 

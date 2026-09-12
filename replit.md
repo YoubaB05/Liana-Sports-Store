@@ -11,6 +11,14 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
 
+## Hosting
+
+- Frontend: Netlify using `netlify.toml`; publish directory is `artifacts/windstyle-store/dist/public`.
+- API: Render using `render.yaml`; it runs the Express server and connects to the existing Neon PostgreSQL database.
+- Netlify variable: `VITE_API_ORIGIN=https://<render-api-host>`.
+- Render variable: `PUBLIC_ORIGIN=https://<netlify-site-host>`.
+- Deploy the Render API first, then use its URL in Netlify, then set the final Netlify URL in Render.
+
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
@@ -22,7 +30,7 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 
 ## Where things live
 
-- `artifacts/windstyle-store/src/` — public storefront, product landing page, COD checkout, and operations dashboard
+- `artifacts/windstyle-store/src/` — public Liana storefront, product landing page, COD checkout, and operations dashboard
 - `artifacts/api-server/src/routes/storefront.ts` — storefront, order, delivery, analytics-event, and admin endpoints
 - `lib/api-spec/openapi.yaml` — source of truth for the generated API client and Zod contracts
 - `lib/db/src/schema/store.ts` — PostgreSQL schema for products, delivery rates, orders, and first-party events
@@ -54,7 +62,9 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 ## Gotchas
 
 - Run `pnpm run typecheck:libs` after changing `lib/db` or regenerating the API client before checking leaf packages.
-- The public admin route is an MVP operations surface and still needs real admin authentication before a public launch.
+- Set `ADMIN_TOKEN` before deploying; admin API routes fail closed when it is missing.
+- Set `STORE_PHONE` and `STORE_WHATSAPP` before launch; the storefront no longer returns placeholder contact values.
+- Set `PUBLIC_ORIGIN` to the published storefront origin (or comma-separated origins) to restrict API CORS.
 
 ## Pointers
 

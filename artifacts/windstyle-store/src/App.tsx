@@ -36,7 +36,13 @@ const productSlug = 'magnetic-gym-bag';
 const ADMIN_TOKEN_KEY = 'liana_admin_token';
 
 setAuthTokenGetter(() => window.localStorage.getItem(ADMIN_TOKEN_KEY));
-setBaseUrl(import.meta.env.VITE_API_ORIGIN || null);
+const configuredApiOrigin = import.meta.env.VITE_API_ORIGIN?.trim();
+const apiOrigin = configuredApiOrigin && !/your-api-service|example-api/i.test(configuredApiOrigin)
+  ? configuredApiOrigin
+  : import.meta.env.DEV
+    ? null
+    : 'https://liana-api.onrender.com';
+setBaseUrl(apiOrigin);
 const BAG_IMAGES = [
   '/product-assets/magnetic-bag-gym.webp',
   '/product-assets/magnetic-bag-detail.jpg',

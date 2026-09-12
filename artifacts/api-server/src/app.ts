@@ -6,6 +6,10 @@ import { logger } from "./lib/logger";
 import { createRateLimit } from "./middlewares/rate-limit";
 
 const app: Express = express();
+const configuredOrigins = process.env.PUBLIC_ORIGIN?.split(",").map((origin) => origin.trim()).filter(Boolean) ?? [];
+const corsOrigins = configuredOrigins.length > 0
+  ? [...configuredOrigins, "https://liana-sports-store.onrender.com"]
+  : true;
 
 app.use(
   pinoHttp({
@@ -26,7 +30,7 @@ app.use(
     },
   }),
 );
-app.use(cors({ origin: process.env.PUBLIC_ORIGIN?.split(",").map((origin) => origin.trim()) || true }));
+app.use(cors({ origin: corsOrigins }));
 app.use(express.json({ limit: "32kb" }));
 app.use(express.urlencoded({ extended: true, limit: "32kb" }));
 

@@ -15,7 +15,7 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 
 - Frontend: Netlify using `netlify.toml`; publish directory is `artifacts/windstyle-store/dist/public`.
 - API: Render using `render.yaml`; it runs the Express server and connects to the existing Neon PostgreSQL database.
-- Netlify variable: `VITE_API_ORIGIN=https://<render-api-host>`.
+- Frontend variable: `VITE_API_ORIGIN=https://liana-api.onrender.com` (optional now; the production fallback uses this URL).
 - Render variable: `PUBLIC_ORIGIN=https://<netlify-site-host>`.
 - Deploy the Render API first, then use its URL in Netlify, then set the final Netlify URL in Render.
 

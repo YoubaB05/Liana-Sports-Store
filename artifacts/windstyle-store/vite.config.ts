@@ -2,16 +2,14 @@ import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import { loadEnv } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
-const rawPort = process.env.PORT;
-
-if (!rawPort) {
-  throw new Error(
-    'PORT environment variable is required but was not provided.',
-  );
-}
+const workspaceRoot = path.resolve(import.meta.dirname, '..', '..');
+const env = loadEnv(process.env.NODE_ENV || 'development', workspaceRoot, '');
+const rawPort = process.env.FRONTEND_PORT || env.FRONTEND_PORT ||
+  (process.env.NODE_ENV === 'production' ? process.env.PORT || env.PORT : '22393');
 
 const port = Number(rawPort);
 
@@ -19,7 +17,7 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const basePath = process.env.BASE_PATH;
+const basePath = process.env.BASE_PATH || env.BASE_PATH;
 
 if (!basePath) {
   throw new Error(
@@ -29,6 +27,7 @@ if (!basePath) {
 
 export default defineConfig({
   base: basePath,
+  envDir: workspaceRoot,
   plugins: [
     react(),
     tailwindcss(),
@@ -70,7 +69,7 @@ export default defineConfig({
     host: '0.0.0.0',
     proxy: {
       '/api': {
-        target: process.env.API_ORIGIN || 'http://localhost:5000',
+        target: process.env.API_ORIGIN || env.API_ORIGIN || 'http://localhost:5000',
         changeOrigin: true,
       },
     },

@@ -25,6 +25,7 @@ import {
   productsTable,
 } from "@workspace/db";
 import { requireAdminAuth } from "../middlewares/admin-auth";
+import { notifyOrderCreated } from "../lib/order-notifications";
 
 const router: IRouter = Router();
 
@@ -94,7 +95,7 @@ const productSeed = {
   name: "Magnetic Gym Bag",
   nameArabic: "حقيبة رياضية بمغناطيس",
   category: "Gym & Training",
-  priceDa: 3900,
+  priceDa: 3500,
   compareAtPriceDa: null,
   available: true,
   stock: 25,
@@ -118,13 +119,13 @@ const productSeed = {
     "الخامة والأبعاد قيد التأكيد قبل الإطلاق",
   ],
   imageUrls: [
-    "/product-assets/magnetic-bag-gym.webp",
+    "/real_photos/1000013713.jpg",
+    "/real_photos/1000013716.jpg",
+    "/real_photos/1000013717.jpg",
+    "/real_photos/1000013715.jpg",
+    "/real_photos/1000013714.jpg",
     "/product-assets/magnetic-bag-detail.jpg",
     "/product-assets/magnetic-bag-wear.jpg",
-    "/product-assets/magnetic-bag-infographic.jpg",
-    "/product-assets/magnetic-bag-bottle.jpg",
-    "/product-assets/magnetic-bag-rack.jpg",
-    "/product-assets/magnetic-bag-night.jpg",
   ],
   specs: [
     {
@@ -165,6 +166,7 @@ async function ensureSeedData() {
         await db
           .update(productsTable)
           .set({
+            priceDa: productSeed.priceDa,
             imageUrls: productSeed.imageUrls,
             updatedAt: new Date(),
           })
@@ -365,6 +367,9 @@ router.post("/orders", async (req, res, next) => {
       res.status(400).json({ error: result.error });
       return;
     }
+
+    // Hook for future Telegram / WhatsApp order alerts (non-blocking)
+    void notifyOrderCreated(result.order);
 
     res.status(201).json(toOrderResponse(result.order));
   } catch (error) {

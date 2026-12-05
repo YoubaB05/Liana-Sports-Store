@@ -19,18 +19,6 @@ export const BAG_IMAGES = [
   '/product-assets/magnetic-bag-wear.jpg',
 ] as const;
 
-/**
- * Hero action media slot.
- * Replace `videoUrl` (mp4/webm) or `gifUrl` when you record your magnet-in-action clip.
- * When empty, the hero displays the real product photo gallery immediately above the fold
- * with an unobtrusive "Video / GIF slot" indicator pill on the first slide.
- */
-export const HERO_MEDIA_CONFIG = {
-  videoUrl: '', // PLACEHOLDER: e.g. '/real_photos/magnet-demo.mp4'
-  gifUrl: '', // PLACEHOLDER: e.g. '/real_photos/magnet-demo.gif'
-  posterUrl: '/real_photos/1000013713.jpg',
-};
-
 const WILAYA_LIST: ReadonlyArray<[string, string, string]> = [
   ['01', 'Adrar', 'أدرار'],
   ['02', 'Chlef', 'الشلف'],
@@ -119,8 +107,6 @@ export const COPY = {
     heroSub: 'تلصق بقوة في آلات لاصال وتهز قرعتك وتيليفونك بعيد على الأرض.',
     priceNote: 'توصيل سريع 2–5 أيام',
     heroCta: 'اطلب الآن — 3,500 دج',
-    videoSlotPill: 'مكان فيديو / GIF تجربة المغناطيس',
-    realPhotosTag: 'صور حقيقية للمنتج',
     trustItems: {
       cod: 'الدفع عند الاستلام',
       wilayas: '58 ولاية',
@@ -253,8 +239,6 @@ export const COPY = {
     heroSub: 'Se fixe solidement aux machines de salle pour garder gourde et téléphone loin du sol.',
     priceNote: 'Livraison 2–5 jours',
     heroCta: 'Commander — 3 500 DA',
-    videoSlotPill: 'Emplacement Vidéo / GIF aimant en action',
-    realPhotosTag: 'Photos réelles du produit',
     trustItems: {
       cod: 'Paiement à la livraison',
       wilayas: '58 wilayas',

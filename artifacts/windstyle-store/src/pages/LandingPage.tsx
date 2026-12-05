@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Camera,
   Check,
   ChevronDown,
   Clock,
   Magnet,
   MapPin,
   PackageCheck,
-  Play,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -32,7 +30,6 @@ import {
   COPY,
   DEFAULT_PRICE_DA,
   FALLBACK_DELIVERY_RATES,
-  HERO_MEDIA_CONFIG,
   PRODUCT_SLUG,
   type Lang,
 } from '@/data/landing-content';
@@ -375,41 +372,14 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Instant Real Photo Gallery + Video/GIF Action Slot (appears FIRST on mobile) */}
+            {/* Instant Real Photo Gallery (appears FIRST on mobile) */}
             <div className="lp-hero-media-col">
               <div className="lp-media-card">
-                {selectedImage === 0 && HERO_MEDIA_CONFIG.videoUrl ? (
-                  <video
-                    src={HERO_MEDIA_CONFIG.videoUrl}
-                    poster={HERO_MEDIA_CONFIG.posterUrl}
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                  />
-                ) : selectedImage === 0 && HERO_MEDIA_CONFIG.gifUrl ? (
-                  <img
-                    src={HERO_MEDIA_CONFIG.gifUrl}
-                    alt="Magnetic Gym Bag in action"
-                    fetchPriority="high"
-                  />
-                ) : (
-                  <img
-                    src={productImages[selectedImage] || productImages[0]}
-                    alt={lang === 'ar' ? 'حقيبة الجيم المغناطيسية' : 'Sac de sport magnétique'}
-                    fetchPriority={selectedImage === 0 ? 'high' : 'auto'}
-                  />
-                )}
-
-                <span className="lp-media-pill">
-                  <Camera size={12} /> {t.realPhotosTag}
-                </span>
-
-                {selectedImage === 0 && !HERO_MEDIA_CONFIG.videoUrl && !HERO_MEDIA_CONFIG.gifUrl && (
-                  <span className="lp-media-pill lp-media-pill-bottom">
-                    <Play size={11} /> {t.videoSlotPill}
-                  </span>
-                )}
+                <img
+                  src={productImages[selectedImage] || productImages[0]}
+                  alt={lang === 'ar' ? 'حقيبة الجيم المغناطيسية' : 'Sac de sport magnétique'}
+                  fetchPriority={selectedImage === 0 ? 'high' : 'auto'}
+                />
               </div>
 
               <div className="lp-hero-thumbs" aria-label="Product photos">

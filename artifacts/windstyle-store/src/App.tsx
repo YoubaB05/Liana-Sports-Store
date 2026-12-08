@@ -27,13 +27,29 @@ const ADMIN_TOKEN_KEY = 'liana_admin_token';
 
 setAuthTokenGetter(() => window.localStorage.getItem(ADMIN_TOKEN_KEY));
 const configuredApiOrigin = import.meta.env.VITE_API_ORIGIN?.trim();
+const isLocalOrigin = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(url);
 const apiOrigin =
   configuredApiOrigin && !/your-api-service|example-api/i.test(configuredApiOrigin)
-    ? configuredApiOrigin
+    ? import.meta.env.DEV && isLocalOrigin(configuredApiOrigin)
+      ? null
+      : configuredApiOrigin
     : import.meta.env.DEV
       ? null
       : 'https://liana-api.onrender.com';
 setBaseUrl(apiOrigin);
+
+function getApiErrorStatus(error: unknown): number | undefined {
+  if (typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number') {
+    return error.status;
+  }
+  return undefined;
+}
+
+function shouldRetryAdminQuery(failureCount: number, error: unknown): boolean {
+  const status = getApiErrorStatus(error);
+  if (status === 401 || status === 403 || status === 503) return false;
+  return failureCount < 2;
+}
 
 function Brand() {
   return (
@@ -66,11 +82,32 @@ function Admin() {
   const [filter, setFilter] = useState<'all' | OrderStatus>('all');
   const queryClient = useQueryClient();
   const params = filter === 'all' ? { limit: 100 } : { limit: 100, status: filter };
-  const { data: summary, isLoading: summaryLoading, isError: summaryError, refetch: refetchSummary } = useGetAdminSummary({
-    query: { queryKey: getGetAdminSummaryQueryKey() },
+  const isAuthenticated = Boolean(token);
+  const {
+    data: summary,
+    isLoading: summaryLoading,
+    isError: summaryError,
+    error: summaryErrorObj,
+    refetch: refetchSummary,
+  } = useGetAdminSummary({
+    query: {
+      queryKey: getGetAdminSummaryQueryKey(),
+      enabled: isAuthenticated,
+      retry: shouldRetryAdminQuery,
+    },
   });
-  const { data: orders = [], isLoading: ordersLoading, isError: ordersError, refetch: refetchOrders } = useListAdminOrders(params, {
-    query: { queryKey: getListAdminOrdersQueryKey(params) },
+  const {
+    data: orders = [],
+    isLoading: ordersLoading,
+    isError: ordersError,
+    error: ordersErrorObj,
+    refetch: refetchOrders,
+  } = useListAdminOrders(params, {
+    query: {
+      queryKey: getListAdminOrdersQueryKey(params),
+      enabled: isAuthenticated,
+      retry: shouldRetryAdminQuery,
+    },
   });
   const updateOrder = useUpdateAdminOrder();
 
@@ -79,18 +116,30 @@ function Admin() {
     document.documentElement.dir = 'ltr';
   }, []);
 
+  const logout = () => {
+    window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+    setToken('');
+    queryClient.removeQueries({ queryKey: getGetAdminSummaryQueryKey() });
+    queryClient.removeQueries({ queryKey: getListAdminOrdersQueryKey() });
+  };
+
   if (!token) {
     return (
       <AdminLogin
         onAuthenticated={(nextToken) => {
           window.localStorage.setItem(ADMIN_TOKEN_KEY, nextToken);
           setToken(nextToken);
+          queryClient.invalidateQueries({ queryKey: getGetAdminSummaryQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getListAdminOrdersQueryKey() });
         }}
         value={draftToken}
         onChange={setDraftToken}
       />
     );
   }
+
+  const isAuthError =
+    getApiErrorStatus(summaryErrorObj) === 401 || getApiErrorStatus(ordersErrorObj) === 401;
 
   const updateStatus = (order: Order, status: OrderStatus) =>
     updateOrder.mutate(
@@ -126,17 +175,22 @@ function Admin() {
             </button>
             <button
               className="button admin-refresh"
-              onClick={() => {
-                window.localStorage.removeItem(ADMIN_TOKEN_KEY);
-                setToken('');
-              }}
+              onClick={logout}
               data-testid="button-logout-admin"
             >
               Déconnexion
             </button>
           </div>
         </div>
-        {summaryError ? (
+        {isAuthError ? (
+          <div className="error-state">
+            <CircleAlert size={23} />
+            <p>Token administrateur invalide ou expiré. Veuillez vous reconnecter.</p>
+            <button className="button admin-refresh" onClick={logout} data-testid="button-relogin-admin">
+              Se reconnecter
+            </button>
+          </div>
+        ) : summaryError ? (
           <div className="error-state">
             <CircleAlert size={23} />
             <p>Les statistiques n&apos;ont pas pu charger.</p>
@@ -148,7 +202,7 @@ function Admin() {
           <div className="metric-grid">
             <Metric label="Commandes totales" value={summaryLoading ? '—' : summary?.totalOrders ?? 0} detail={`${summary?.eventCount ?? 0} visites enregistrées`} />
             <Metric label="À traiter" value={summaryLoading ? '—' : summary?.newOrders ?? 0} detail="Nouvelles commandes" />
-            <Metric label="Livrées" value={summaryLoading ? '—' : summary?.deliveredOrders ?? 0} detail={`${summary?.conversionRate ?? 0}% conversion`} />
+            <Metric label="Livrées" value={summaryLoading ? '—' : summary?.deliveredOrders ?? 0} detail={`${(summary?.conversionRate ?? 0).toFixed(1)}% conversion`} />
             <Metric label="Chiffre d'affaires" value={summaryLoading ? '—' : money(summary?.revenueDa ?? 0)} detail={`${summary?.confirmedOrders ?? 0} confirmées`} />
           </div>
         )}
@@ -170,7 +224,7 @@ function Admin() {
               <option value={OrderStatus.cancelled}>Annulées</option>
             </select>
           </div>
-          {ordersError ? (
+          {isAuthError ? null : ordersError ? (
             <div className="empty-orders">
               <CircleAlert size={24} />
               <p>Impossible de charger les commandes.</p>
@@ -179,13 +233,16 @@ function Admin() {
               </button>
             </div>
           ) : ordersLoading ? (
-            <div style={{ padding: 22 }}>
-              <div className="skeleton" style={{ height: 220 }} />
+            <div className="orders-skeleton" aria-busy="true" aria-label="Chargement des commandes">
+              <div className="skeleton" style={{ height: 48 }} />
+              <div className="skeleton" style={{ height: 48 }} />
+              <div className="skeleton" style={{ height: 48 }} />
+              <div className="skeleton" style={{ height: 48 }} />
             </div>
           ) : orders.length === 0 ? (
             <div className="empty-orders">
               <ShoppingBag size={28} />
-              <p>Aucune commande dans ce filtre.</p>
+              <p>{filter === 'all' ? 'Aucune commande pour le moment.' : 'Aucune commande dans ce filtre.'}</p>
             </div>
           ) : (
             <div className="table-scroll">

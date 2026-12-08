@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type ErrorRequestHandler, type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
@@ -38,5 +38,18 @@ app.use("/api/orders", createRateLimit({ windowMs: 15 * 60 * 1000, limit: 8, mes
 app.use("/api/events", createRateLimit({ windowMs: 60 * 1000, limit: 120, message: "Too many analytics events. Please try again later." }));
 
 app.use("/api", router);
+
+const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  logger.error({ err, method: req.method, url: req.originalUrl }, "Unhandled API error");
+  if (res.headersSent) return;
+  const status =
+    typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
+      ? err.status
+      : 500;
+  const message = status < 500 && err instanceof Error ? err.message : "Internal server error";
+  res.status(status).json({ error: message });
+};
+
+app.use(errorHandler);
 
 export default app;

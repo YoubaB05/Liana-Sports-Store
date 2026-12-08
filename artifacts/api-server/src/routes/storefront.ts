@@ -199,7 +199,12 @@ async function ensureSeedData() {
     })();
   }
 
-  await seedPromise;
+  try {
+    await seedPromise;
+  } catch (error) {
+    seedPromise = undefined;
+    throw error;
+  }
 }
 
 function toProductResponse(product: typeof productsTable.$inferSelect) {

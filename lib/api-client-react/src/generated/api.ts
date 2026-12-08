@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminOrdersPage,
   AdminSummary,
   DeliveryRate,
   ErrorResponse,
@@ -530,9 +531,9 @@ export const getListAdminOrdersUrl = (params?: ListAdminOrdersParams,) => {
 /**
  * @summary List orders for operations
  */
-export const listAdminOrders = async (params?: ListAdminOrdersParams, options?: Parameters<typeof customFetch>[1]): Promise<Order[]> => {
+export const listAdminOrders = async (params?: ListAdminOrdersParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminOrdersPage> => {
 
-  return customFetch<Order[]>(getListAdminOrdersUrl(params),
+  return customFetch<AdminOrdersPage>(getListAdminOrdersUrl(params),
   {
     ...options,
     method: 'GET'

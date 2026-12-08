@@ -92,7 +92,6 @@ export interface OrderInput {
   wilayaCode: string;
   /** @minLength 2 */
   commune: string;
-  /** @minLength 4 */
   address: string;
   deliveryType: DeliveryType;
   /** @nullable */
@@ -121,6 +120,10 @@ export interface Order {
   address: string;
   deliveryType: DeliveryType;
   status: OrderStatus;
+  stockReserved: boolean;
+  returnConfirmed: boolean;
+  /** @nullable */
+  returnedAt: string | null;
   /** @nullable */
   notes: string | null;
   /** @nullable */
@@ -137,6 +140,12 @@ export interface OrderUpdate {
   status?: OrderStatus;
   /** @nullable */
   internalNote?: string | null;
+  confirmReturn?: boolean;
+}
+
+export interface AdminOrdersPage {
+  orders: Order[];
+  total: number;
 }
 
 export type EventInputName = typeof EventInputName[keyof typeof EventInputName];
@@ -190,5 +199,9 @@ status?: OrderStatus;
  * @maximum 100
  */
 limit?: number;
+/**
+ * @minimum 0
+ */
+offset?: number;
 };
 

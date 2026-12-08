@@ -109,8 +109,6 @@ export const createOrderBodyPhoneMin = 9;
 
 export const createOrderBodyCommuneMin = 2;
 
-export const createOrderBodyAddressMin = 4;
-
 
 
 export const CreateOrderBody = zod.object({
@@ -120,7 +118,7 @@ export const CreateOrderBody = zod.object({
   "phone": zod.string().min(createOrderBodyPhoneMin),
   "wilayaCode": zod.string(),
   "commune": zod.string().min(createOrderBodyCommuneMin),
-  "address": zod.string().min(createOrderBodyAddressMin),
+  "address": zod.string(),
   "deliveryType": zod.enum(['home', 'bureau']),
   "notes": zod.string().nullable(),
   "source": zod.string().nullable(),
@@ -145,6 +143,9 @@ export const CreateOrderResponse = zod.object({
   "address": zod.string(),
   "deliveryType": zod.enum(['home', 'bureau']),
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullable(),
   "internalNote": zod.string().nullable(),
   "source": zod.string().nullable(),
@@ -177,14 +178,19 @@ export const CreateEventResponse = zod.object({
 export const listAdminOrdersQueryLimitDefault = 50;
 export const listAdminOrdersQueryLimitMax = 100;
 
+export const listAdminOrdersQueryOffsetDefault = 0;
+export const listAdminOrdersQueryOffsetMin = 0;
+
 
 
 export const ListAdminOrdersQueryParams = zod.object({
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']).optional(),
-  "limit": zod.coerce.number().int().min(1).max(listAdminOrdersQueryLimitMax).default(listAdminOrdersQueryLimitDefault)
+  "limit": zod.coerce.number().int().min(1).max(listAdminOrdersQueryLimitMax).default(listAdminOrdersQueryLimitDefault),
+  "offset": zod.coerce.number().int().min(listAdminOrdersQueryOffsetMin).default(listAdminOrdersQueryOffsetDefault)
 })
 
-export const ListAdminOrdersResponseItem = zod.object({
+export const ListAdminOrdersResponse = zod.object({
+  "orders": zod.array(zod.object({
   "id": zod.number().int(),
   "orderNumber": zod.string(),
   "productSlug": zod.string(),
@@ -201,14 +207,18 @@ export const ListAdminOrdersResponseItem = zod.object({
   "address": zod.string(),
   "deliveryType": zod.enum(['home', 'bureau']),
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullable(),
   "internalNote": zod.string().nullable(),
   "source": zod.string().nullable(),
   "campaign": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
+})),
+  "total": zod.number().int()
 })
-export const ListAdminOrdersResponse = zod.array(ListAdminOrdersResponseItem)
 
 
 /**
@@ -220,7 +230,8 @@ export const UpdateAdminOrderParams = zod.object({
 
 export const UpdateAdminOrderBody = zod.object({
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']).optional(),
-  "internalNote": zod.string().nullish()
+  "internalNote": zod.string().nullish(),
+  "confirmReturn": zod.boolean().optional()
 })
 
 export const UpdateAdminOrderResponse = zod.object({
@@ -240,6 +251,9 @@ export const UpdateAdminOrderResponse = zod.object({
   "address": zod.string(),
   "deliveryType": zod.enum(['home', 'bureau']),
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullable(),
   "internalNote": zod.string().nullable(),
   "source": zod.string().nullable(),

@@ -26,6 +26,8 @@ import {
 } from "@workspace/db";
 import { requireAdminAuth } from "../middlewares/admin-auth";
 import { notifyOrderCreated } from "../lib/order-notifications";
+import { isInventoryOrderStatus, planOrderTransition } from "../lib/order-transitions";
+import { ensureProductSeed } from "../lib/product-seed";
 
 const router: IRouter = Router();
 
@@ -154,24 +156,32 @@ let seedPromise: Promise<void> | undefined;
 async function ensureSeedData() {
   if (!seedPromise) {
     seedPromise = (async () => {
-      const existingProduct = await db
-        .select({ id: productsTable.id })
-        .from(productsTable)
-        .where(eq(productsTable.slug, productSeed.slug))
-        .limit(1);
+      await db.execute(sql`
+        ALTER TABLE orders
+        ADD COLUMN IF NOT EXISTS stock_reserved boolean NOT NULL DEFAULT true,
+        ADD COLUMN IF NOT EXISTS return_confirmed boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS returned_at timestamptz;
+      `);
 
-      if (existingProduct.length === 0) {
-        await db.insert(productsTable).values(productSeed);
-      } else {
-        await db
-          .update(productsTable)
-          .set({
-            priceDa: productSeed.priceDa,
-            imageUrls: productSeed.imageUrls,
-            updatedAt: new Date(),
-          })
-          .where(eq(productsTable.slug, productSeed.slug));
-      }
+      await ensureProductSeed(
+        {
+          async existsBySlug(slug) {
+            const [product] = await db
+              .select({ id: productsTable.id })
+              .from(productsTable)
+              .where(eq(productsTable.slug, slug))
+              .limit(1);
+            return Boolean(product);
+          },
+          async insertIfAbsent(product) {
+            await db
+              .insert(productsTable)
+              .values(product)
+              .onConflictDoNothing({ target: productsTable.slug });
+          },
+        },
+        productSeed,
+      );
 
       const existingRates = await db
         .select({ id: deliveryRatesTable.id })
@@ -291,13 +301,20 @@ router.post("/orders", async (req, res, next) => {
     const normalizedPhone = body.phone.replace(/[\s()-]/g, "");
     const hasValidPhone = /^\+?213(?:5|6|7)\d{8}$/.test(normalizedPhone)
       || /^0(?:5|6|7)\d{8}$/.test(normalizedPhone);
+    const cleanAddress = body.address.trim();
+    const requiresHomeAddress = body.deliveryType === "home";
     if (
       body.customerName.trim().length < 2
       || !hasValidPhone
       || body.commune.trim().length < 2
-      || body.address.trim().length < 4
+      || (requiresHomeAddress && cleanAddress.length < 4)
     ) {
-      res.status(400).json({ error: "Please provide valid customer and delivery details" });
+      res.status(400).json({
+        error:
+          requiresHomeAddress && cleanAddress.length < 4
+            ? "Please provide a complete delivery address for home delivery"
+            : "Please provide valid customer and delivery details",
+      });
       return;
     }
 
@@ -355,9 +372,12 @@ router.post("/orders", async (req, res, next) => {
         wilayaCode: rate.wilayaCode,
         wilaya: rate.wilaya,
         commune: body.commune.trim(),
-        address: body.address.trim(),
+        address: cleanAddress,
         deliveryType: body.deliveryType,
         status: "new",
+        stockReserved: true,
+        returnConfirmed: false,
+        returnedAt: null,
         notes: body.notes?.trim() || null,
         internalNote: null,
         source: body.source,
@@ -400,11 +420,28 @@ router.get("/admin/orders", requireAdminAuth, async (req, res, next) => {
   try {
     await ensureSeedData();
     const parsed = ListAdminOrdersQueryParams.parse(req.query);
-    const query = db.select().from(ordersTable).orderBy(desc(ordersTable.createdAt));
-    const orders = parsed.status
-      ? await query.where(eq(ordersTable.status, parsed.status)).limit(parsed.limit)
-      : await query.limit(parsed.limit);
-    res.json(ListAdminOrdersResponse.parse(orders));
+    const whereClause = parsed.status
+      ? eq(ordersTable.status, parsed.status)
+      : undefined;
+    const [orders, totalRows] = await Promise.all([
+      db
+        .select()
+        .from(ordersTable)
+        .where(whereClause)
+        .orderBy(desc(ordersTable.createdAt), desc(ordersTable.id))
+        .limit(parsed.limit)
+        .offset(parsed.offset),
+      db
+        .select({ value: count() })
+        .from(ordersTable)
+        .where(whereClause),
+    ]);
+    res.json(
+      ListAdminOrdersResponse.parse({
+        orders,
+        total: Number(totalRows[0]?.value ?? 0),
+      }),
+    );
   } catch (error) {
     next(error);
   }
@@ -412,26 +449,99 @@ router.get("/admin/orders", requireAdminAuth, async (req, res, next) => {
 
 router.patch("/admin/orders/:id", requireAdminAuth, async (req, res, next) => {
   try {
+    await ensureSeedData();
     const { id } = UpdateAdminOrderParams.parse(req.params);
     const body = UpdateAdminOrderBody.parse(req.body);
-    const [updated] = await db
-      .update(ordersTable)
-      .set({
-        ...(body.status ? { status: body.status } : {}),
-        ...(body.internalNote !== undefined
-          ? { internalNote: body.internalNote ?? null }
-          : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(ordersTable.id, id))
-      .returning();
 
-    if (!updated) {
-      res.status(404).json({ error: "Order not found" });
+    const result = await db.transaction(async (tx) => {
+      const [order] = await tx
+        .select()
+        .from(ordersTable)
+        .where(eq(ordersTable.id, id))
+        .for("update");
+
+      if (!order) {
+        return { errorStatus: 404 as const, error: "Commande introuvable." };
+      }
+
+      if (!isInventoryOrderStatus(order.status)) {
+        return { errorStatus: 409 as const, error: "Le statut actuel de cette commande est invalide." };
+      }
+      const nextStatus = body.status ?? order.status;
+      const transition = planOrderTransition(
+        {
+          status: order.status,
+          stockReserved: order.stockReserved,
+          returnConfirmed: order.returnConfirmed,
+        },
+        nextStatus,
+        body.confirmReturn === true,
+      );
+      if (!transition.ok) {
+        return { errorStatus: 400 as const, error: transition.error };
+      }
+
+      if (transition.inventoryAction === "restore") {
+        await tx
+          .update(productsTable)
+          .set({
+            stock: sql`${productsTable.stock} + ${order.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(eq(productsTable.slug, order.productSlug));
+      } else if (transition.inventoryAction === "reserve") {
+        const [reserved] = await tx
+          .update(productsTable)
+          .set({
+            stock: sql`${productsTable.stock} - ${order.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(productsTable.slug, order.productSlug),
+              sql`${productsTable.stock} >= ${order.quantity}`,
+            ),
+          )
+          .returning({ id: productsTable.id });
+
+        if (!reserved) {
+          return {
+            errorStatus: 409 as const,
+            error: "Stock insuffisant pour rouvrir cette commande.",
+          };
+        }
+      }
+
+      const returnedAt = transition.returnedAt === "now"
+        ? new Date()
+        : transition.returnedAt === "clear"
+          ? null
+          : order.returnedAt;
+
+      const [updated] = await tx
+        .update(ordersTable)
+        .set({
+          status: nextStatus,
+          stockReserved: transition.stockReserved,
+          returnConfirmed: transition.returnConfirmed,
+          returnedAt,
+          ...(body.internalNote !== undefined
+            ? { internalNote: body.internalNote ?? null }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(ordersTable.id, id))
+        .returning();
+
+      return { order: updated };
+    });
+
+    if ("error" in result) {
+      res.status(result.errorStatus).json({ error: result.error });
       return;
     }
 
-    res.json(UpdateAdminOrderResponse.parse(updated));
+    res.json(UpdateAdminOrderResponse.parse(result.order));
   } catch (error) {
     next(error);
   }

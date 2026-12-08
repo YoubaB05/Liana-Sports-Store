@@ -147,22 +147,6 @@ export const COPY = {
       'حزام كتف قابل للتعديل + مقبض يد',
       'قماش أسود عملي (الأبعاد الدقيقة قيد التأكيد)',
     ],
-    reviewsTitle: 'آراء الزبائن',
-    reviewsPlaceholderBadge: 'نماذج (Placeholders) — تُستبدل بتقييمات حقيقية',
-    reviews: [
-      {
-        name: 'أمين — العاصمة',
-        text: 'ريحتني بزاف في لاصال، المغناطيس يشد مليح حتى بالقرعة معمرة.',
-      },
-      {
-        name: 'سارة — وهران',
-        text: 'توصيل في يومين وتغليف ممتاز. تهز القرعة والتيليفون وسوارتي.',
-      },
-      {
-        name: 'ياسين — سطيف',
-        text: 'عملية بزاف كل يوم، والسعر 3500 دج هايل مقارنة بالراحة تاعها.',
-      },
-    ],
     faqTitle: 'أسئلة شائعة',
     faqs: [
       {
@@ -193,8 +177,9 @@ export const COPY = {
     wilayaPlaceholder: 'اختر ولايتك',
     communeLabel: 'البلدية *',
     communePlaceholder: 'اسم البلدية',
-    addressLabel: 'العنوان (اختياري للمكتب)',
-    addressPlaceholder: 'الحي أو الشارع...',
+    addressLabelHome: 'العنوان الكامل *',
+    addressLabelBureau: 'العنوان (اختياري لمكتب Stop Desk)',
+    addressPlaceholder: 'الحي، الشارع، رقم البناية...',
     deliveryTypeLabel: 'طريقة التوصيل',
     deliveryHome: 'للمنزل',
     deliveryBureau: 'مكتب (Stop Desk)',
@@ -215,6 +200,7 @@ export const COPY = {
       phone: 'يرجى إدخال رقم هاتف جزائري صحيح (05 أو 06 أو 07 من 10 أرقام).',
       wilaya: 'يرجى اختيار الولاية.',
       commune: 'يرجى كتابة اسم البلدية.',
+      address: 'يرجى إدخال عنوان التوصيل الكامل (4 أحرف على الأقل: الحي، الشارع...).',
       consent: 'يرجى الموافقة على تأكيد الطلب.',
       genericError: 'تعذّر إرسال الطلب حالياً. تأكد من معلوماتك وحاول مجدداً.',
     },
@@ -279,22 +265,6 @@ export const COPY = {
       'Sangle épaule réglable + poignée de transport',
       'Textile noir résistant (dimensions exactes à confirmer)',
     ],
-    reviewsTitle: 'Avis clients',
-    reviewsPlaceholderBadge: 'Exemples (Placeholders) — à remplacer par vos vrais avis',
-    reviews: [
-      {
-        name: 'Amine — Alger',
-        text: 'Super pratique à la salle, l’aimant tient très bien même bouteille pleine.',
-      },
-      {
-        name: 'Sara — Oran',
-        text: 'Livré en 48h. Parfait pour la gourde, le téléphone et les clés de voiture.',
-      },
-      {
-        name: 'Yacine — Sétif',
-        text: 'Je l’utilise tous les jours, excellent rapport qualité-prix à 3500 DA.',
-      },
-    ],
     faqTitle: 'Questions fréquentes',
     faqs: [
       {
@@ -325,8 +295,9 @@ export const COPY = {
     wilayaPlaceholder: 'Choisir votre wilaya',
     communeLabel: 'Commune *',
     communePlaceholder: 'Votre commune',
-    addressLabel: 'Adresse (optionnel Stop Desk)',
-    addressPlaceholder: 'Cité, rue...',
+    addressLabelHome: 'Adresse complète *',
+    addressLabelBureau: 'Adresse (optionnel pour Stop Desk)',
+    addressPlaceholder: 'Cité, rue, bâtiment...',
     deliveryTypeLabel: 'Livraison',
     deliveryHome: 'À domicile',
     deliveryBureau: 'Bureau (Stop Desk)',
@@ -347,6 +318,7 @@ export const COPY = {
       phone: 'Numéro algérien invalide (05, 06 ou 07 à 10 chiffres).',
       wilaya: 'Veuillez sélectionner votre wilaya.',
       commune: 'Veuillez indiquer votre commune.',
+      address: 'Veuillez saisir votre adresse complète de livraison (min. 4 caractères : cité, rue...).',
       consent: 'Veuillez cocher la confirmation de commande.',
       genericError: 'Une erreur est survenue. Vérifiez vos informations et réessayez.',
     },

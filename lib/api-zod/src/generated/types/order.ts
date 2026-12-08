@@ -25,6 +25,10 @@ export interface Order {
   address: string;
   deliveryType: DeliveryType;
   status: OrderStatus;
+  stockReserved: boolean;
+  returnConfirmed: boolean;
+  /** @nullable */
+  returnedAt: Date | null;
   /** @nullable */
   notes: string | null;
   /** @nullable */

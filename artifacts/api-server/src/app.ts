@@ -6,6 +6,10 @@ import { logger } from "./lib/logger";
 import { createRateLimit } from "./middlewares/rate-limit";
 
 const app: Express = express();
+// Render's managed edge/reverse proxy sits 1 hop in front of the Express server.
+// Trusting 1 hop makes req.ip use the client IP appended by Render's proxy
+// without trusting arbitrary client-spoofed X-Forwarded-For entries.
+app.set("trust proxy", 1);
 const configuredOrigins = process.env.PUBLIC_ORIGIN?.split(",").map((origin) => origin.trim()).filter(Boolean) ?? [];
 const corsOrigins = configuredOrigins.length > 0
   ? [...configuredOrigins, "https://liana-sports-store.onrender.com"]

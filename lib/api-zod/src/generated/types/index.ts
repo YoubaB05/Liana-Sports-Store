@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminOrdersPage';
 export * from './adminSummary';
 export * from './deliveryRate';
 export * from './deliveryType';

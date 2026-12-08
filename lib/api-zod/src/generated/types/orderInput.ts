@@ -21,7 +21,6 @@ export interface OrderInput {
   wilayaCode: string;
   /** @minLength 2 */
   commune: string;
-  /** @minLength 4 */
   address: string;
   deliveryType: DeliveryType;
   /** @nullable */

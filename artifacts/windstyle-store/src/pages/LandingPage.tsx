@@ -11,7 +11,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Star,
   Truck,
   X,
   Zap,
@@ -278,15 +277,14 @@ export function LandingPage() {
       setFormError(t.validation.commune);
       return;
     }
+    if (deliveryType === DeliveryType.home && cleanAddress.length < 4) {
+      setFormError(t.validation.address);
+      return;
+    }
     if (!form.consent) {
       setFormError(t.validation.consent);
       return;
     }
-
-    const resolvedAddress =
-      cleanAddress.length >= 4
-        ? cleanAddress
-        : `${cleanCommune} — ${deliveryType === DeliveryType.bureau ? 'Stop Desk' : 'Domicile'}`;
 
     trackClickButton('form_submit');
     handleFirstFormInteraction();
@@ -300,7 +298,7 @@ export function LandingPage() {
           phone: cleanPhone,
           wilayaCode,
           commune: cleanCommune,
-          address: resolvedAddress,
+          address: cleanAddress,
           deliveryType,
           notes: form.notes.trim() || null,
           source: attribution.source,
@@ -537,31 +535,8 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 5. COMPACT REVIEWS (PLACEHOLDERS) */}
+        {/* 5. COMPACT FAQ */}
         <section className="lp-section">
-          <div className="container">
-            <div className="lp-section-head">
-              <h2 className="display">{t.reviewsTitle}</h2>
-              <span className="lp-placeholder-tag">{t.reviewsPlaceholderBadge}</span>
-            </div>
-            <div className="lp-reviews-grid">
-              {t.reviews.map((rev) => (
-                <article className="lp-review-card" key={rev.name}>
-                  <div className="lp-stars" aria-label="5 stars">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star key={i} size={13} fill="currentColor" />
-                    ))}
-                  </div>
-                  <p>{rev.text}</p>
-                  <div className="lp-review-author">{rev.name}</div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 6. COMPACT FAQ */}
-        <section className="lp-section" style={{ paddingTop: 6 }}>
           <div className="container" style={{ maxWidth: 740 }}>
             <div className="lp-section-head">
               <h2 className="display">{t.faqTitle}</h2>
@@ -776,12 +751,15 @@ export function LandingPage() {
                   </div>
 
                   <div className="field full">
-                    <label htmlFor="address">{t.addressLabel}</label>
+                    <label htmlFor="address">
+                      {deliveryType === DeliveryType.home ? t.addressLabelHome : t.addressLabelBureau}
+                    </label>
                     <input
                       id="address"
                       value={form.address}
                       onChange={(e) => setField('address', e.target.value)}
                       placeholder={t.addressPlaceholder}
+                      required={deliveryType === DeliveryType.home}
                       data-testid="input-address"
                     />
                   </div>

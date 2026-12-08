@@ -11,4 +11,5 @@ export interface OrderUpdate {
   status?: OrderStatus;
   /** @nullable */
   internalNote?: string | null;
+  confirmReturn?: boolean;
 }

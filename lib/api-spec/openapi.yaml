@@ -143,15 +143,20 @@ paths:
             minimum: 1
             maximum: 100
             default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         "200":
           description: Orders
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Order"
+                $ref: "#/components/schemas/AdminOrdersPage"
   /admin/orders/{id}:
     patch:
       operationId: updateAdminOrder
@@ -350,7 +355,6 @@ components:
           minLength: 2
         address:
           type: string
-          minLength: 4
         deliveryType:
           $ref: "#/components/schemas/DeliveryType"
         notes:
@@ -409,6 +413,13 @@ components:
           $ref: "#/components/schemas/DeliveryType"
         status:
           $ref: "#/components/schemas/OrderStatus"
+        stockReserved:
+          type: boolean
+        returnConfirmed:
+          type: boolean
+        returnedAt:
+          type: ["string", "null"]
+          format: date-time
         notes:
           type: ["string", "null"]
         internalNote:
@@ -440,6 +451,9 @@ components:
         - address
         - deliveryType
         - status
+        - stockReserved
+        - returnConfirmed
+        - returnedAt
         - notes
         - internalNote
         - source
@@ -453,6 +467,20 @@ components:
           $ref: "#/components/schemas/OrderStatus"
         internalNote:
           type: ["string", "null"]
+        confirmReturn:
+          type: boolean
+    AdminOrdersPage:
+      type: object
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+        total:
+          type: integer
+      required:
+        - orders
+        - total
     EventInput:
       type: object
       properties:

@@ -109,7 +109,7 @@ export const COPY = {
     heroCta: 'اطلب الآن — 3,500 دج',
     trustItems: {
       cod: 'الدفع عند الاستلام',
-      wilayas: '58 ولاية',
+      wilayas: 'توصيل إلى 58 ولاية',
       eta: '2–5 أيام',
       returns: 'استبدال 7 أيام',
     },
@@ -241,7 +241,7 @@ export const COPY = {
     heroCta: 'Commander — 3 500 DA',
     trustItems: {
       cod: 'Paiement à la livraison',
-      wilayas: '58 wilayas',
+      wilayas: 'Livraison 58 wilayas',
       eta: '2–5 jours',
       returns: 'Échange 7 jours',
     },

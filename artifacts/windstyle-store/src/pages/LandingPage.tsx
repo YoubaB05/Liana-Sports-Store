@@ -68,6 +68,7 @@ export function LandingPage() {
   const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isOrderFormVisible, setIsOrderFormVisible] = useState(false);
+  const [isMainCtaVisible, setIsMainCtaVisible] = useState(true);
 
   const [form, setForm] = useState({
     customerName: '',
@@ -78,6 +79,7 @@ export function LandingPage() {
     consent: true,
   });
 
+  const mainCtaRef = useRef<HTMLButtonElement | null>(null);
   const orderSectionRef = useRef<HTMLElement | null>(null);
   const checkoutStartedSentRef = useRef(false);
   const viewTrackedRef = useRef(false);
@@ -157,6 +159,21 @@ export function LandingPage() {
         setIsOrderFormVisible(entries[0]?.isIntersecting ?? false);
       },
       { threshold: 0.15 },
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const target = mainCtaRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setIsMainCtaVisible(entries[0]?.isIntersecting ?? false);
+      },
+      { threshold: 0.1 },
     );
 
     observer.observe(target);
@@ -296,10 +313,11 @@ export function LandingPage() {
   };
 
   const benefitIcons = [Magnet, ShieldCheck, Zap, Sparkles];
+  const showStickyBar = !isMainCtaVisible && !isOrderFormVisible && !submittedOrder;
 
   return (
     <div className="lp-shell">
-      {/* Header: Clean text wordmark ("Liana.") + language toggle + quick order CTA */}
+      {/* Header: Clean text wordmark ("Liana.") + language toggle */}
       <header className="lp-header">
         <div className="container lp-nav">
           <a href="#top" className="lp-wordmark" data-testid="link-brand">
@@ -315,14 +333,6 @@ export function LandingPage() {
             >
               {t.langSwitch}
             </button>
-            <button
-              type="button"
-              className="button button-primary lp-header-cta"
-              onClick={() => scrollToOrder('header_cta')}
-              data-testid="button-header-order"
-            >
-              {t.headerCta}
-            </button>
           </div>
         </div>
       </header>
@@ -331,19 +341,32 @@ export function LandingPage() {
         {/* 1. HERO: Product Photos Immediately Above the Fold on Mobile */}
         <section className="lp-hero">
           <div className="container lp-hero-grid">
-            {/* Copy + Price + Instant CTA */}
-            <div>
+            {/* Product Information: Price & Delivery -> Title -> Description -> Trust -> Main CTA */}
+            <div className="lp-hero-info">
               <div className="lp-hero-top-row">
-                <span className="lp-badge">
-                  <Truck size={13} /> {t.heroBadge}
-                </span>
                 <span className="lp-price-inline">{formatPrice(unitPrice, lang)}</span>
+                <span className="lp-delivery-note">
+                  <Truck size={15} aria-hidden="true" />
+                  <span>{t.priceNote}</span>
+                </span>
               </div>
 
               <h1 className="lp-hero-title display">{t.heroTitle}</h1>
               <p className="lp-hero-sub">{t.heroSub}</p>
 
+              <div className="lp-hero-trust">
+                <div className="lp-hero-trust-item">
+                  <MapPin size={16} aria-hidden="true" />
+                  <span>{t.trustItems.wilayas}</span>
+                </div>
+                <div className="lp-hero-trust-item">
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  <span>{t.trustItems.cod}</span>
+                </div>
+              </div>
+
               <button
+                ref={mainCtaRef}
                 type="button"
                 className="button button-primary lp-cta-btn lp-cta-btn-inline"
                 onClick={() => scrollToOrder('hero_cta')}
@@ -351,25 +374,6 @@ export function LandingPage() {
               >
                 {t.heroCta}
               </button>
-
-              <div className="lp-trust-strip">
-                <div className="lp-trust-chip">
-                  <ShieldCheck size={14} />
-                  <span>{t.trustItems.cod}</span>
-                </div>
-                <div className="lp-trust-chip">
-                  <MapPin size={14} />
-                  <span>{t.trustItems.wilayas}</span>
-                </div>
-                <div className="lp-trust-chip">
-                  <Clock size={14} />
-                  <span>{t.trustItems.eta}</span>
-                </div>
-                <div className="lp-trust-chip">
-                  <RefreshCw size={14} />
-                  <span>{t.trustItems.returns}</span>
-                </div>
-              </div>
             </div>
 
             {/* Instant Real Photo Gallery (appears FIRST on mobile) */}
@@ -814,9 +818,12 @@ export function LandingPage() {
         </div>
       </footer>
 
-      {/* Mobile Sticky Order Bar */}
-      {!isOrderFormVisible && !submittedOrder && (
-        <div className="lp-sticky-bar">
+      {/* Mobile Sticky Order Bar (visible only when main CTA is outside viewport) */}
+      {!submittedOrder && (
+        <div
+          className={`lp-sticky-bar ${showStickyBar ? 'is-visible' : ''}`}
+          aria-hidden={!showStickyBar}
+        >
           <div className="lp-sticky-price">
             <strong>{formatPrice(unitPrice, lang)}</strong>
             <span>{t.stickySub}</span>
@@ -826,6 +833,7 @@ export function LandingPage() {
             className="button button-primary lp-sticky-btn"
             onClick={() => scrollToOrder('sticky_mobile_cta')}
             data-testid="button-sticky-order"
+            tabIndex={showStickyBar ? 0 : -1}
           >
             {t.stickyBtn}
           </button>

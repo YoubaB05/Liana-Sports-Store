@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Magnet,
   MapPin,
@@ -11,6 +13,7 @@ import {
   Sparkles,
   Star,
   Truck,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -61,6 +64,7 @@ function getAttributionParams(): { source: string; campaign: string | null } {
 export function LandingPage() {
   const [lang, setLang] = useState<Lang>('ar');
   const [selectedImage, setSelectedImage] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [deliveryType, setDeliveryType] = useState<DeliveryType>(DeliveryType.home);
   const [wilayaCode, setWilayaCode] = useState('');
@@ -83,6 +87,7 @@ export function LandingPage() {
   const orderSectionRef = useRef<HTMLElement | null>(null);
   const checkoutStartedSentRef = useRef(false);
   const viewTrackedRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const t = COPY[lang];
   const attribution = useMemo(() => getAttributionParams(), []);
@@ -179,6 +184,47 @@ export function LandingPage() {
     observer.observe(target);
     return () => observer.disconnect();
   }, []);
+
+  const goPrevImage = () => {
+    setSelectedImage((prev) => (prev - 1 + productImages.length) % productImages.length);
+  };
+
+  const goNextImage = () => {
+    setSelectedImage((prev) => (prev + 1) % productImages.length);
+  };
+
+  const openLightboxAt = (idx: number) => {
+    setSelectedImage(idx);
+    setLightboxOpen(true);
+  };
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxOpen(false);
+      } else if (e.key === 'ArrowRight') {
+        if (lang === 'ar') goPrevImage();
+        else goNextImage();
+      } else if (e.key === 'ArrowLeft') {
+        if (lang === 'ar') goNextImage();
+        else goPrevImage();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [lightboxOpen, lang, productImages.length]);
 
   const scrollToOrder = (ctaSource: string) => {
     trackClickButton(ctaSource);
@@ -378,13 +424,19 @@ export function LandingPage() {
 
             {/* Instant Real Photo Gallery (appears FIRST on mobile) */}
             <div className="lp-hero-media-col">
-              <div className="lp-media-card">
+              <button
+                type="button"
+                className="lp-media-card"
+                onClick={() => openLightboxAt(selectedImage)}
+                aria-label={lang === 'ar' ? 'عرض الصورة بالحجم الكامل' : 'Agrandir la photo'}
+                data-testid="button-open-lightbox"
+              >
                 <img
                   src={productImages[selectedImage] || productImages[0]}
                   alt={lang === 'ar' ? 'حقيبة الجيم المغناطيسية' : 'Sac de sport magnétique'}
                   fetchPriority={selectedImage === 0 ? 'high' : 'auto'}
                 />
-              </div>
+              </button>
 
               <div className="lp-hero-thumbs" aria-label="Product photos">
                 {productImages.map((img, idx) => (
@@ -392,7 +444,13 @@ export function LandingPage() {
                     key={img}
                     type="button"
                     className={`lp-hero-thumb ${selectedImage === idx ? 'active' : ''}`}
-                    onClick={() => setSelectedImage(idx)}
+                    onClick={() => {
+                      if (selectedImage === idx) {
+                        setLightboxOpen(true);
+                      } else {
+                        setSelectedImage(idx);
+                      }
+                    }}
                     data-testid={`button-gallery-image-${idx}`}
                   >
                     <img
@@ -839,6 +897,100 @@ export function LandingPage() {
           </button>
         </div>
       )}
+
+      {/* Full-Screen Image Lightbox */}
+      <div
+        className={`lp-lightbox ${lightboxOpen ? 'is-open' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={!lightboxOpen}
+        aria-label={lang === 'ar' ? 'عارض صور المنتج' : 'Galerie photo plein écran'}
+        onClick={() => setLightboxOpen(false)}
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) {
+            touchStartRef.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            };
+          }
+        }}
+        onTouchEnd={(e) => {
+          if (!touchStartRef.current || e.changedTouches.length !== 1) return;
+          const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+          const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+          touchStartRef.current = null;
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            if (lang === 'ar') {
+              if (dx > 0) goNextImage();
+              else goPrevImage();
+            } else {
+              if (dx < 0) goNextImage();
+              else goPrevImage();
+            }
+          }
+        }}
+        data-testid="product-lightbox"
+      >
+        <button
+          type="button"
+          className="lp-lightbox-close"
+          onClick={(e) => {
+            e.stopPropagation();
+            setLightboxOpen(false);
+          }}
+          aria-label={lang === 'ar' ? 'إغلاق' : 'Fermer'}
+          tabIndex={lightboxOpen ? 0 : -1}
+          data-testid="button-lightbox-close"
+        >
+          <X size={22} />
+        </button>
+
+        <button
+          type="button"
+          className="lp-lightbox-nav lp-lightbox-prev"
+          onClick={(e) => {
+            e.stopPropagation();
+            goPrevImage();
+          }}
+          aria-label={lang === 'ar' ? 'الصورة السابقة' : 'Image précédente'}
+          tabIndex={lightboxOpen ? 0 : -1}
+          data-testid="button-lightbox-prev"
+        >
+          {lang === 'ar' ? <ChevronRight size={24} /> : <ChevronLeft size={24} />}
+        </button>
+
+        <div className="lp-lightbox-stage">
+          <img
+            src={productImages[selectedImage] || productImages[0]}
+            alt={`${lang === 'ar' ? 'حقيبة الجيم المغناطيسية' : 'Sac de sport magnétique'} ${selectedImage + 1}`}
+            onClick={(e) => e.stopPropagation()}
+            draggable={false}
+          />
+        </div>
+
+        <button
+          type="button"
+          className="lp-lightbox-nav lp-lightbox-next"
+          onClick={(e) => {
+            e.stopPropagation();
+            goNextImage();
+          }}
+          aria-label={lang === 'ar' ? 'الصورة التالية' : 'Image suivante'}
+          tabIndex={lightboxOpen ? 0 : -1}
+          data-testid="button-lightbox-next"
+        >
+          {lang === 'ar' ? <ChevronLeft size={24} /> : <ChevronRight size={24} />}
+        </button>
+
+        <div
+          className="lp-lightbox-counter"
+          dir="ltr"
+          onClick={(e) => e.stopPropagation()}
+          data-testid="text-lightbox-counter"
+        >
+          {selectedImage + 1} / {productImages.length}
+        </div>
+      </div>
     </div>
   );
 }

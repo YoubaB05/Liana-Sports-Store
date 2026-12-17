@@ -7,7 +7,7 @@
     "dev": "node ./build.mjs && node --env-file=../../.env --enable-source-maps ./dist/index.mjs",
     "build": "node ./build.mjs",
     "start": "node --env-file=../../.env --enable-source-maps ./dist/index.mjs",
-    "test": "node --import tsx --test src/lib/order-transitions.test.ts src/lib/product-seed.test.ts src/middlewares/admin-auth.test.ts",
+    "test": "node --import tsx --test src/lib/order-transitions.test.ts src/lib/product-seed.test.ts src/middlewares/admin-auth.test.ts src/lib/zrexpress.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

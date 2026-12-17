@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ensureProductSeed, type ProductSeedStore } from "./product-seed.ts";
+import { ensureProductSeed, type ProductSeedStore } from "./product-seed";
 
 interface Product {
   slug: string;

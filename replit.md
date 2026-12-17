@@ -8,6 +8,7 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
+- `pnpm --filter @workspace/db run migrate` — apply versioned PostgreSQL migrations (requires `DATABASE_URL`)
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
 
@@ -26,6 +27,7 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
+- Database migrations: versioned SQL in `lib/db/drizzle`; Render does not automatically apply migrations
 - Build: esbuild (CJS bundle)
 
 ## Where things live
@@ -52,6 +54,7 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 - Shop homepage and dedicated magnetic gym bag landing page
 - On-page COD checkout with wilaya, commune, address, delivery type, quantity, and total
 - Admin order operations with status workflow and summary metrics
+- Admin order status history, explicit inventory controls, and manual archive/restore
 - First-party tracking for page views, product views, checkout starts, and order submissions
 
 ## User preferences
@@ -65,6 +68,7 @@ Liana is a mobile-first Algerian sports accessories shop launching with a magnet
 - Set `ADMIN_TOKEN` before deploying; admin API routes fail closed when it is missing.
 - Set `STORE_PHONE` and `STORE_WHATSAPP` before launch; the storefront no longer returns placeholder contact values.
 - Set `PUBLIC_ORIGIN` to the published storefront origin (or comma-separated origins) to restrict API CORS.
+- Before deploying order-management schema changes, run `pnpm --filter @workspace/db run migrate` against the intended database from a trusted environment. Do not use the development-only `push` command for production.
 
 ## Pointers
 

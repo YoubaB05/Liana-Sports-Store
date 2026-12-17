@@ -30,6 +30,7 @@ import type {
   ListAdminOrdersParams,
   Order,
   OrderInput,
+  OrderStatusHistoryEntry,
   OrderUpdate,
   Product,
   Storefront
@@ -667,6 +668,438 @@ export const useUpdateAdminOrder = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getUpdateAdminOrderMutationOptions(options));
+    }
+
+export const getListAdminOrderStatusHistoryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/orders/${id}/status-history`
+}
+
+/**
+ * @summary List status changes for an order
+ */
+export const listAdminOrderStatusHistory = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<OrderStatusHistoryEntry[]> => {
+
+  return customFetch<OrderStatusHistoryEntry[]>(getListAdminOrderStatusHistoryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminOrderStatusHistoryQueryKey = (id: number,) => {
+    return [
+    `/api/admin/orders/${id}/status-history`
+    ] as const;
+    }
+
+
+export const getListAdminOrderStatusHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listAdminOrderStatusHistory>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderStatusHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminOrderStatusHistoryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminOrderStatusHistory>>> = ({ signal }) => listAdminOrderStatusHistory(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderStatusHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminOrderStatusHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminOrderStatusHistory>>>
+export type ListAdminOrderStatusHistoryQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List status changes for an order
+ */
+
+export function useListAdminOrderStatusHistory<TData = Awaited<ReturnType<typeof listAdminOrderStatusHistory>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminOrderStatusHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminOrderStatusHistoryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReleaseAdminOrderInventoryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/orders/${id}/inventory/release`
+}
+
+/**
+ * @summary Release an order inventory reservation
+ */
+export const releaseAdminOrderInventory = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Order> => {
+
+  return customFetch<Order>(getReleaseAdminOrderInventoryUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReleaseAdminOrderInventoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseAdminOrderInventory>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof releaseAdminOrderInventory>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['releaseAdminOrderInventory'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof releaseAdminOrderInventory>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  releaseAdminOrderInventory(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReleaseAdminOrderInventoryMutationResult = NonNullable<Awaited<ReturnType<typeof releaseAdminOrderInventory>>>
+
+    export type ReleaseAdminOrderInventoryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Release an order inventory reservation
+ */
+export const useReleaseAdminOrderInventory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseAdminOrderInventory>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof releaseAdminOrderInventory>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getReleaseAdminOrderInventoryMutationOptions(options));
+    }
+
+export const getConfirmAdminOrderInventoryReturnUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/orders/${id}/inventory/return`
+}
+
+/**
+ * @summary Confirm a physical return and restore inventory
+ */
+export const confirmAdminOrderInventoryReturn = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Order> => {
+
+  return customFetch<Order>(getConfirmAdminOrderInventoryReturnUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getConfirmAdminOrderInventoryReturnMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmAdminOrderInventoryReturn>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmAdminOrderInventoryReturn>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['confirmAdminOrderInventoryReturn'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmAdminOrderInventoryReturn>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  confirmAdminOrderInventoryReturn(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmAdminOrderInventoryReturnMutationResult = NonNullable<Awaited<ReturnType<typeof confirmAdminOrderInventoryReturn>>>
+
+    export type ConfirmAdminOrderInventoryReturnMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Confirm a physical return and restore inventory
+ */
+export const useConfirmAdminOrderInventoryReturn = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmAdminOrderInventoryReturn>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmAdminOrderInventoryReturn>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getConfirmAdminOrderInventoryReturnMutationOptions(options));
+    }
+
+export const getReserveAdminOrderInventoryUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/orders/${id}/inventory/reserve`
+}
+
+/**
+ * @summary Reserve inventory for an order
+ */
+export const reserveAdminOrderInventory = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Order> => {
+
+  return customFetch<Order>(getReserveAdminOrderInventoryUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReserveAdminOrderInventoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reserveAdminOrderInventory>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reserveAdminOrderInventory>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['reserveAdminOrderInventory'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reserveAdminOrderInventory>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  reserveAdminOrderInventory(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReserveAdminOrderInventoryMutationResult = NonNullable<Awaited<ReturnType<typeof reserveAdminOrderInventory>>>
+
+    export type ReserveAdminOrderInventoryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Reserve inventory for an order
+ */
+export const useReserveAdminOrderInventory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reserveAdminOrderInventory>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reserveAdminOrderInventory>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getReserveAdminOrderInventoryMutationOptions(options));
+    }
+
+export const getArchiveAdminOrderUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/orders/${id}/archive`
+}
+
+/**
+ * @summary Archive an order
+ */
+export const archiveAdminOrder = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Order> => {
+
+  return customFetch<Order>(getArchiveAdminOrderUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getArchiveAdminOrderMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveAdminOrder>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveAdminOrder>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['archiveAdminOrder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveAdminOrder>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  archiveAdminOrder(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveAdminOrderMutationResult = NonNullable<Awaited<ReturnType<typeof archiveAdminOrder>>>
+
+    export type ArchiveAdminOrderMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Archive an order
+ */
+export const useArchiveAdminOrder = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveAdminOrder>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof archiveAdminOrder>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getArchiveAdminOrderMutationOptions(options));
+    }
+
+export const getRestoreAdminOrderUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/orders/${id}/restore`
+}
+
+/**
+ * @summary Restore an archived order
+ */
+export const restoreAdminOrder = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Order> => {
+
+  return customFetch<Order>(getRestoreAdminOrderUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRestoreAdminOrderMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreAdminOrder>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreAdminOrder>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['restoreAdminOrder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreAdminOrder>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  restoreAdminOrder(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreAdminOrderMutationResult = NonNullable<Awaited<ReturnType<typeof restoreAdminOrder>>>
+
+    export type RestoreAdminOrderMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Restore an archived order
+ */
+export const useRestoreAdminOrder = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreAdminOrder>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof restoreAdminOrder>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getRestoreAdminOrderMutationOptions(options));
     }
 
 export const getGetAdminSummaryUrl = () => {

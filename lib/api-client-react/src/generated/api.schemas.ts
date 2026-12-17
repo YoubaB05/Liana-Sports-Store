@@ -120,7 +120,8 @@ export interface Order {
   address: string;
   deliveryType: DeliveryType;
   status: OrderStatus;
-  stockReserved: boolean;
+  /** @nullable */
+  stockReserved: boolean | null;
   returnConfirmed: boolean;
   /** @nullable */
   returnedAt: string | null;
@@ -134,18 +135,42 @@ export interface Order {
   campaign: string | null;
   createdAt: string;
   updatedAt: string;
+  /** @nullable */
+  archivedAt: string | null;
 }
 
 export interface OrderUpdate {
   status?: OrderStatus;
   /** @nullable */
   internalNote?: string | null;
-  confirmReturn?: boolean;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  reason?: string | null;
 }
+
+export type AdminOrdersPageViewCounts = {
+  active: number;
+  archived: number;
+  all: number;
+};
 
 export interface AdminOrdersPage {
   orders: Order[];
   total: number;
+  viewCounts: AdminOrdersPageViewCounts;
+}
+
+export interface OrderStatusHistoryEntry {
+  id: number;
+  orderId: number;
+  previousStatus: OrderStatus;
+  newStatus: OrderStatus;
+  changedAt: string;
+  adminActor: string;
+  /** @nullable */
+  reason: string | null;
 }
 
 export type EventInputName = typeof EventInputName[keyof typeof EventInputName];
@@ -194,6 +219,11 @@ export interface AdminSummary {
 
 export type ListAdminOrdersParams = {
 status?: OrderStatus;
+view?: ListAdminOrdersView;
+/**
+ * @maxLength 200
+ */
+q?: string;
 /**
  * @minimum 1
  * @maximum 100
@@ -204,4 +234,13 @@ limit?: number;
  */
 offset?: number;
 };
+
+export type ListAdminOrdersView = typeof ListAdminOrdersView[keyof typeof ListAdminOrdersView];
+
+
+export const ListAdminOrdersView = {
+  active: 'active',
+  archived: 'archived',
+  all: 'all',
+} as const;
 

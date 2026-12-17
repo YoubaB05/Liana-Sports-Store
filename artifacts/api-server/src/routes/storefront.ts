@@ -1,6 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
-import { and, count, desc, eq, sql, sum } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+  sum,
+} from "drizzle-orm";
 import {
   CreateEventBody,
   CreateEventResponse,
@@ -12,6 +24,7 @@ import {
   GetStorefrontResponse,
   ListAdminOrdersQueryParams,
   ListAdminOrdersResponse,
+  ListAdminOrderStatusHistoryResponse,
   ListDeliveryRatesResponse,
   UpdateAdminOrderBody,
   UpdateAdminOrderParams,
@@ -21,15 +34,29 @@ import {
   db,
   deliveryRatesTable,
   eventsTable,
+  orderStatusHistoryTable,
   ordersTable,
   productsTable,
 } from "@workspace/db";
 import { requireAdminAuth } from "../middlewares/admin-auth";
 import { notifyOrderCreated } from "../lib/order-notifications";
-import { isInventoryOrderStatus, planOrderTransition } from "../lib/order-transitions";
+import {
+  canChangeOrderStatus,
+  planInventoryRelease,
+  planInventoryReserve,
+  planInventoryReturn,
+  validateInventoryOperation,
+} from "../lib/order-transitions";
 import { ensureProductSeed } from "../lib/product-seed";
 
 const router: IRouter = Router();
+
+function parseAdminOrderId(params: unknown): number | null {
+  const parsed = UpdateAdminOrderParams.safeParse(params);
+  return parsed.success && typeof parsed.data.id === "number"
+    ? parsed.data.id
+    : null;
+}
 
 const wilayaSeed = [
   ["01", "Adrar", "أدرار"],
@@ -156,13 +183,6 @@ let seedPromise: Promise<void> | undefined;
 async function ensureSeedData() {
   if (!seedPromise) {
     seedPromise = (async () => {
-      await db.execute(sql`
-        ALTER TABLE orders
-        ADD COLUMN IF NOT EXISTS stock_reserved boolean NOT NULL DEFAULT true,
-        ADD COLUMN IF NOT EXISTS return_confirmed boolean NOT NULL DEFAULT false,
-        ADD COLUMN IF NOT EXISTS returned_at timestamptz;
-      `);
-
       await ensureProductSeed(
         {
           async existsBySlug(slug) {
@@ -420,26 +440,60 @@ router.get("/admin/orders", requireAdminAuth, async (req, res, next) => {
   try {
     await ensureSeedData();
     const parsed = ListAdminOrdersQueryParams.parse(req.query);
-    const whereClause = parsed.status
-      ? eq(ordersTable.status, parsed.status)
-      : undefined;
-    const [orders, totalRows] = await Promise.all([
+    const search = parsed.q?.trim();
+    const filters = [
+      parsed.status ? eq(ordersTable.status, parsed.status) : undefined,
+      search
+        ? or(
+            ilike(ordersTable.customerName, `%${search}%`),
+            ilike(ordersTable.phone, `%${search}%`),
+            ilike(ordersTable.orderNumber, `%${search}%`),
+          )
+        : undefined,
+    ];
+    const baseWhere = and(...filters);
+    const viewWhere = and(
+      baseWhere,
+      parsed.view === "active"
+        ? isNull(ordersTable.archivedAt)
+        : parsed.view === "archived"
+          ? isNotNull(ordersTable.archivedAt)
+          : undefined,
+    );
+    const [orders, totalRows, activeRows, archivedRows, allRows] = await Promise.all([
       db
         .select()
         .from(ordersTable)
-        .where(whereClause)
+        .where(viewWhere)
         .orderBy(desc(ordersTable.createdAt), desc(ordersTable.id))
         .limit(parsed.limit)
         .offset(parsed.offset),
       db
         .select({ value: count() })
         .from(ordersTable)
-        .where(whereClause),
+        .where(viewWhere),
+      db
+        .select({ value: count() })
+        .from(ordersTable)
+        .where(and(baseWhere, isNull(ordersTable.archivedAt))),
+      db
+        .select({ value: count() })
+        .from(ordersTable)
+        .where(and(baseWhere, isNotNull(ordersTable.archivedAt))),
+      db
+        .select({ value: count() })
+        .from(ordersTable)
+        .where(baseWhere),
     ]);
     res.json(
       ListAdminOrdersResponse.parse({
         orders,
         total: Number(totalRows[0]?.value ?? 0),
+        viewCounts: {
+          active: Number(activeRows[0]?.value ?? 0),
+          archived: Number(archivedRows[0]?.value ?? 0),
+          all: Number(allRows[0]?.value ?? 0),
+        },
       }),
     );
   } catch (error) {
@@ -450,8 +504,17 @@ router.get("/admin/orders", requireAdminAuth, async (req, res, next) => {
 router.patch("/admin/orders/:id", requireAdminAuth, async (req, res, next) => {
   try {
     await ensureSeedData();
-    const { id } = UpdateAdminOrderParams.parse(req.params);
-    const body = UpdateAdminOrderBody.parse(req.body);
+    const id = parseAdminOrderId(req.params);
+    if (id === null) {
+      res.status(400).json({ error: "Identifiant de commande invalide." });
+      return;
+    }
+    const parsedBody = UpdateAdminOrderBody.safeParse(req.body);
+    if (!parsedBody.success) {
+      res.status(400).json({ error: "Données de mise à jour invalides." });
+      return;
+    }
+    const body = parsedBody.data;
 
     const result = await db.transaction(async (tx) => {
       const [order] = await tx
@@ -464,67 +527,17 @@ router.patch("/admin/orders/:id", requireAdminAuth, async (req, res, next) => {
         return { errorStatus: 404 as const, error: "Commande introuvable." };
       }
 
-      if (!isInventoryOrderStatus(order.status)) {
-        return { errorStatus: 409 as const, error: "Le statut actuel de cette commande est invalide." };
-      }
       const nextStatus = body.status ?? order.status;
-      const transition = planOrderTransition(
-        {
-          status: order.status,
-          stockReserved: order.stockReserved,
-          returnConfirmed: order.returnConfirmed,
-        },
-        nextStatus,
-        body.confirmReturn === true,
-      );
-      if (!transition.ok) {
-        return { errorStatus: 400 as const, error: transition.error };
+      if (!canChangeOrderStatus(order.status, nextStatus)) {
+        return { errorStatus: 400 as const, error: "Statut de commande invalide." };
       }
-
-      if (transition.inventoryAction === "restore") {
-        await tx
-          .update(productsTable)
-          .set({
-            stock: sql`${productsTable.stock} + ${order.quantity}`,
-            updatedAt: new Date(),
-          })
-          .where(eq(productsTable.slug, order.productSlug));
-      } else if (transition.inventoryAction === "reserve") {
-        const [reserved] = await tx
-          .update(productsTable)
-          .set({
-            stock: sql`${productsTable.stock} - ${order.quantity}`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(productsTable.slug, order.productSlug),
-              sql`${productsTable.stock} >= ${order.quantity}`,
-            ),
-          )
-          .returning({ id: productsTable.id });
-
-        if (!reserved) {
-          return {
-            errorStatus: 409 as const,
-            error: "Stock insuffisant pour rouvrir cette commande.",
-          };
-        }
-      }
-
-      const returnedAt = transition.returnedAt === "now"
-        ? new Date()
-        : transition.returnedAt === "clear"
-          ? null
-          : order.returnedAt;
+      const statusChanged = nextStatus !== order.status;
+      const reason = body.reason?.trim() || null;
 
       const [updated] = await tx
         .update(ordersTable)
         .set({
           status: nextStatus,
-          stockReserved: transition.stockReserved,
-          returnConfirmed: transition.returnConfirmed,
-          returnedAt,
           ...(body.internalNote !== undefined
             ? { internalNote: body.internalNote ?? null }
             : {}),
@@ -533,15 +546,229 @@ router.patch("/admin/orders/:id", requireAdminAuth, async (req, res, next) => {
         .where(eq(ordersTable.id, id))
         .returning();
 
+      if (statusChanged) {
+        await tx.insert(orderStatusHistoryTable).values({
+          orderId: id,
+          previousStatus: order.status,
+          newStatus: nextStatus,
+          adminActor: "Admin",
+          reason,
+        });
+      }
+
       return { order: updated };
     });
 
-    if ("error" in result) {
+    if (typeof result.errorStatus === "number") {
       res.status(result.errorStatus).json({ error: result.error });
       return;
     }
 
     res.json(UpdateAdminOrderResponse.parse(result.order));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/admin/orders/:id/status-history", requireAdminAuth, async (req, res, next) => {
+  try {
+    const id = parseAdminOrderId(req.params);
+    if (id === null) {
+      res.status(400).json({ error: "Identifiant de commande invalide." });
+      return;
+    }
+    const history = await db
+      .select()
+      .from(orderStatusHistoryTable)
+      .where(eq(orderStatusHistoryTable.orderId, id))
+      .orderBy(desc(orderStatusHistoryTable.changedAt), desc(orderStatusHistoryTable.id));
+    res.json(ListAdminOrderStatusHistoryResponse.parse(history));
+  } catch (error) {
+    next(error);
+  }
+});
+
+async function applyInventoryOperation(
+  orderId: number,
+  operation: "release" | "return" | "reserve",
+) {
+  return db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(ordersTable)
+      .where(eq(ordersTable.id, orderId))
+      .for("update");
+
+    if (!order) {
+      return { errorStatus: 404 as const, error: "Commande introuvable." };
+    }
+
+    const inventoryState = {
+      stockReserved: order.stockReserved,
+      returnConfirmed: order.returnConfirmed,
+    };
+    const dispatchedStatuses: string[] = ["shipped", "delivered", "refused"];
+    const [dispatchHistory] = await tx
+      .select({ id: orderStatusHistoryTable.id })
+      .from(orderStatusHistoryTable)
+      .where(
+        and(
+          eq(orderStatusHistoryTable.orderId, orderId),
+          or(
+            inArray(orderStatusHistoryTable.previousStatus, dispatchedStatuses),
+            inArray(orderStatusHistoryTable.newStatus, dispatchedStatuses),
+          ),
+        ),
+      )
+      .limit(1);
+    const hasDispatched =
+      dispatchedStatuses.includes(order.status) || Boolean(dispatchHistory);
+    const operationError = validateInventoryOperation(
+      operation,
+      order.status,
+      hasDispatched,
+      order.returnConfirmed,
+    );
+    if (operationError) {
+      return { errorStatus: 409 as const, error: operationError };
+    }
+
+    const plan = operation === "release"
+      ? planInventoryRelease(inventoryState)
+      : operation === "return"
+        ? planInventoryReturn(inventoryState)
+        : planInventoryReserve(inventoryState);
+
+    if (!plan.ok) {
+      return { errorStatus: 409 as const, error: plan.error };
+    }
+    if (!plan.changed) return { order };
+
+    if (plan.stockDelta > 0) {
+      const [product] = await tx
+        .update(productsTable)
+        .set({
+          stock: sql`${productsTable.stock} + ${order.quantity}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(productsTable.slug, order.productSlug))
+        .returning({ id: productsTable.id });
+
+      if (!product) {
+        return { errorStatus: 409 as const, error: "Produit introuvable pour cette commande." };
+      }
+    } else if (plan.stockDelta < 0) {
+      const [product] = await tx
+        .update(productsTable)
+        .set({
+          stock: sql`${productsTable.stock} - ${order.quantity}`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(productsTable.slug, order.productSlug),
+            sql`${productsTable.stock} >= ${order.quantity}`,
+          ),
+        )
+        .returning({ id: productsTable.id });
+
+      if (!product) {
+        return { errorStatus: 409 as const, error: "Stock insuffisant pour réserver cette commande." };
+      }
+    }
+
+    const returnedAt = plan.returnedAt === "now"
+      ? new Date()
+      : plan.returnedAt === "clear"
+        ? null
+        : order.returnedAt;
+    const [updated] = await tx
+      .update(ordersTable)
+      .set({
+        stockReserved: plan.stockReserved,
+        returnConfirmed: plan.returnConfirmed,
+        returnedAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(ordersTable.id, orderId))
+      .returning();
+
+    if (!updated) throw new Error("Order disappeared during inventory transaction.");
+    return { order: updated };
+  });
+}
+
+for (const operation of ["release", "return", "reserve"] as const) {
+  router.post(`/admin/orders/:id/inventory/${operation}`, requireAdminAuth, async (req, res, next) => {
+    try {
+      const id = parseAdminOrderId(req.params);
+      if (id === null) {
+        res.status(400).json({ error: "Identifiant de commande invalide." });
+        return;
+      }
+      const result = await applyInventoryOperation(id, operation);
+      if (typeof result.errorStatus === "number") {
+        res.status(result.errorStatus).json({ error: result.error });
+        return;
+      }
+      res.json(UpdateAdminOrderResponse.parse(result.order));
+    } catch (error) {
+      next(error);
+    }
+  });
+}
+
+async function setOrderArchived(id: number, archived: boolean) {
+  const [order] = await db
+    .update(ordersTable)
+    .set({ archivedAt: archived ? new Date() : null })
+    .where(
+      and(
+        eq(ordersTable.id, id),
+        archived ? isNull(ordersTable.archivedAt) : isNotNull(ordersTable.archivedAt),
+      ),
+    )
+    .returning();
+  if (order) return order;
+  const [existing] = await db
+    .select()
+    .from(ordersTable)
+    .where(eq(ordersTable.id, id))
+    .limit(1);
+  return existing;
+}
+
+router.post("/admin/orders/:id/archive", requireAdminAuth, async (req, res, next) => {
+  try {
+    const id = parseAdminOrderId(req.params);
+    if (id === null) {
+      res.status(400).json({ error: "Identifiant de commande invalide." });
+      return;
+    }
+    const order = await setOrderArchived(id, true);
+    if (!order) {
+      res.status(404).json({ error: "Commande introuvable." });
+      return;
+    }
+    res.json(UpdateAdminOrderResponse.parse(order));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/admin/orders/:id/restore", requireAdminAuth, async (req, res, next) => {
+  try {
+    const id = parseAdminOrderId(req.params);
+    if (id === null) {
+      res.status(400).json({ error: "Identifiant de commande invalide." });
+      return;
+    }
+    const order = await setOrderArchived(id, false);
+    if (!order) {
+      res.status(404).json({ error: "Commande introuvable." });
+      return;
+    }
+    res.json(UpdateAdminOrderResponse.parse(order));
   } catch (error) {
     next(error);
   }

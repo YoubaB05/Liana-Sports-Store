@@ -11,5 +11,9 @@ export interface OrderUpdate {
   status?: OrderStatus;
   /** @nullable */
   internalNote?: string | null;
-  confirmReturn?: boolean;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  reason?: string | null;
 }

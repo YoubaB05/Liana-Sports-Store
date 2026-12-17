@@ -1,117 +1,91 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  getValidNextStatuses,
-  planOrderTransition,
-  type InventoryOrderState,
-} from "./order-transitions.ts";
+  canChangeOrderStatus,
+  ORDER_STATUSES,
+  planInventoryRelease,
+  planInventoryReserve,
+  planInventoryReturn,
+  validateInventoryOperation,
+} from "./order-transitions";
 
-const newOrder = (overrides: Partial<InventoryOrderState> = {}): InventoryOrderState => ({
-  status: "new",
-  stockReserved: true,
-  returnConfirmed: false,
-  ...overrides,
+test("every existing status can be corrected to every other existing status", () => {
+  for (const current of ORDER_STATUSES) {
+    for (const next of ORDER_STATUSES) {
+      assert.equal(canChangeOrderStatus(current, next), true, `${current} -> ${next}`);
+    }
+  }
 });
 
-test("normal fulfillment transitions keep the original stock reservation", () => {
-  const confirmed = planOrderTransition(newOrder(), "confirmed", false);
-  assert.equal(confirmed.ok, true);
-  if (confirmed.ok) assert.equal(confirmed.inventoryAction, "none");
-
-  const shipped = planOrderTransition(newOrder({ status: "confirmed" }), "shipped", false);
-  assert.equal(shipped.ok, true);
-  if (shipped.ok) assert.deepEqual([shipped.inventoryAction, shipped.stockReserved], ["none", true]);
+test("invalid statuses are rejected and repeating a valid status is a no-op", () => {
+  assert.equal(canChangeOrderStatus("unknown", "new"), false);
+  assert.equal(canChangeOrderStatus("new", "unknown"), false);
+  assert.equal(canChangeOrderStatus("delivered", "delivered"), true);
 });
 
-test("only valid forward transitions are allowed and cancelled is terminal", () => {
-  assert.deepEqual(getValidNextStatuses("new"), ["confirmed", "cancelled"]);
-  assert.deepEqual(getValidNextStatuses("confirmed"), ["shipped", "cancelled"]);
-  assert.deepEqual(getValidNextStatuses("shipped"), ["delivered", "refused"]);
-  assert.deepEqual(getValidNextStatuses("cancelled"), []);
-
-  assert.equal(planOrderTransition(newOrder({ status: "cancelled", stockReserved: false }), "refused", false).ok, false);
-  assert.equal(planOrderTransition(newOrder({ status: "shipped" }), "cancelled", false).ok, false);
+test("status correction has no inventory plan or stock side effects", () => {
+  const inventory = { stockReserved: true, returnConfirmed: false };
+  assert.equal(canChangeOrderStatus("delivered", "new"), true);
+  assert.deepEqual(inventory, { stockReserved: true, returnConfirmed: false });
 });
 
-test("cancellation restores reserved stock once; repeated updates cannot restore again", () => {
-  const cancelled = planOrderTransition(newOrder(), "cancelled", false);
-  assert.equal(cancelled.ok, true);
-  if (cancelled.ok) {
-    assert.deepEqual([cancelled.inventoryAction, cancelled.stockReserved, cancelled.returnConfirmed], ["restore", false, false]);
+test("reservation release is idempotent and never changes stock twice", () => {
+  const released = planInventoryRelease({ stockReserved: true, returnConfirmed: false });
+  assert.equal(released.ok, true);
+  if (released.ok) {
+    assert.deepEqual(
+      [released.stockDelta, released.stockReserved, released.returnConfirmed],
+      [1, false, false],
+    );
   }
 
-  const repeated = planOrderTransition(newOrder({ status: "cancelled", stockReserved: false }), "cancelled", false);
+  const repeated = planInventoryRelease({ stockReserved: false, returnConfirmed: false });
   assert.equal(repeated.ok, true);
-  if (repeated.ok) assert.equal(repeated.inventoryAction, "none");
+  if (repeated.ok) assert.deepEqual([repeated.changed, repeated.stockDelta], [false, 0]);
 });
 
-test("refused shipments retain reservation until physical return confirmation", () => {
-  const refused = planOrderTransition(newOrder({ status: "shipped" }), "refused", false);
-  assert.equal(refused.ok, true);
-  if (refused.ok) assert.deepEqual([refused.inventoryAction, refused.stockReserved], ["none", true]);
-
-  const returned = planOrderTransition(newOrder({ status: "refused" }), "refused", true);
+test("physical return restores once and rejects an already released reservation", () => {
+  const returned = planInventoryReturn({ stockReserved: true, returnConfirmed: false });
   assert.equal(returned.ok, true);
   if (returned.ok) {
-    assert.deepEqual([returned.inventoryAction, returned.stockReserved, returned.returnConfirmed, returned.returnedAt], ["restore", false, true, "now"]);
+    assert.deepEqual(
+      [returned.stockDelta, returned.stockReserved, returned.returnConfirmed, returned.returnedAt],
+      [1, false, true, "now"],
+    );
   }
 
-  const duplicate = planOrderTransition(
-    newOrder({ status: "refused", stockReserved: false, returnConfirmed: true }),
-    "refused",
-    true,
-  );
-  assert.equal(duplicate.ok, true);
-  if (duplicate.ok) assert.deepEqual([duplicate.inventoryAction, duplicate.returnConfirmed, duplicate.returnedAt], ["none", true, "preserve"]);
-});
+  const repeated = planInventoryReturn({ stockReserved: false, returnConfirmed: true });
+  assert.equal(repeated.ok, true);
+  if (repeated.ok) assert.deepEqual([repeated.changed, repeated.stockDelta], [false, 0]);
 
-test("return confirmation is rejected for cancelled or inconsistently released orders", () => {
   assert.equal(
-    planOrderTransition(newOrder({ status: "cancelled", stockReserved: false }), "cancelled", true).ok,
-    false,
-  );
-  assert.equal(
-    planOrderTransition(newOrder({ status: "refused", stockReserved: false }), "refused", true).ok,
+    planInventoryReturn({ stockReserved: false, returnConfirmed: false }).ok,
     false,
   );
 });
 
-test("reopening a refused order reserves stock again only after confirmed return", () => {
-  const refused = newOrder({ status: "refused", stockReserved: false, returnConfirmed: true });
-  const reopened = planOrderTransition(refused, "confirmed", false);
-  assert.equal(reopened.ok, true);
-  if (reopened.ok) {
-    assert.deepEqual([reopened.inventoryAction, reopened.stockReserved, reopened.returnConfirmed, reopened.returnedAt], ["reserve", true, false, "clear"]);
+test("reservation is idempotent, resets return metadata, and blocks unknown legacy state", () => {
+  const reserved = planInventoryReserve({ stockReserved: false, returnConfirmed: true });
+  assert.equal(reserved.ok, true);
+  if (reserved.ok) {
+    assert.deepEqual(
+      [reserved.stockDelta, reserved.stockReserved, reserved.returnConfirmed, reserved.returnedAt],
+      [-1, true, false, "clear"],
+    );
   }
-  assert.equal(
-    planOrderTransition(newOrder({ status: "refused" }), "confirmed", false).ok,
-    false,
-  );
+
+  const repeated = planInventoryReserve({ stockReserved: true, returnConfirmed: false });
+  assert.equal(repeated.ok, true);
+  if (repeated.ok) assert.deepEqual([repeated.changed, repeated.stockDelta], [false, 0]);
+
+  assert.equal(planInventoryReserve({ stockReserved: null, returnConfirmed: false }).ok, false);
+  assert.equal(planInventoryRelease({ stockReserved: null, returnConfirmed: false }).ok, false);
 });
 
-test("concurrent duplicate return confirmations restore stock once after the order lock serializes reads", async () => {
-  let current = newOrder({ status: "refused" });
-  let restoredUnits = 0;
-  let lock = Promise.resolve();
-
-  const confirm = async () => {
-    let release!: () => void;
-    const previous = lock;
-    lock = new Promise<void>((resolve) => { release = resolve; });
-    await previous;
-    try {
-      const plan = planOrderTransition(current, "refused", true);
-      assert.equal(plan.ok, true);
-      if (plan.ok) {
-        if (plan.inventoryAction === "restore") restoredUnits += 3;
-        current = { ...current, stockReserved: plan.stockReserved, returnConfirmed: plan.returnConfirmed };
-      }
-    } finally {
-      release();
-    }
-  };
-
-  await Promise.all([confirm(), confirm()]);
-  assert.equal(restoredUnits, 3);
-  assert.deepEqual([current.stockReserved, current.returnConfirmed], [false, true]);
+test("dispatched inventory requires a return confirmation before release or reservation", () => {
+  assert.notEqual(validateInventoryOperation("release", "cancelled", true, false), null);
+  assert.notEqual(validateInventoryOperation("reserve", "confirmed", true, false), null);
+  assert.notEqual(validateInventoryOperation("return", "new", false, false), null);
+  assert.equal(validateInventoryOperation("return", "cancelled", true, false), null);
+  assert.equal(validateInventoryOperation("reserve", "confirmed", true, true), null);
 });

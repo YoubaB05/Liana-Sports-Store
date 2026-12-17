@@ -135,6 +135,19 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/OrderStatus"
+        - name: view
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, archived, all]
+            default: active
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
         - name: limit
           in: query
           required: false
@@ -189,6 +202,128 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /admin/orders/{id}/status-history:
+    get:
+      operationId: listAdminOrderStatusHistory
+      tags: [admin]
+      summary: List status changes for an order
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Status history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderStatusHistoryEntry"
+  /admin/orders/{id}/inventory/release:
+    post:
+      operationId: releaseAdminOrderInventory
+      tags: [admin]
+      summary: Release an order inventory reservation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated order inventory state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+  /admin/orders/{id}/inventory/return:
+    post:
+      operationId: confirmAdminOrderInventoryReturn
+      tags: [admin]
+      summary: Confirm a physical return and restore inventory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated order inventory state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+  /admin/orders/{id}/inventory/reserve:
+    post:
+      operationId: reserveAdminOrderInventory
+      tags: [admin]
+      summary: Reserve inventory for an order
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated order inventory state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+  /admin/orders/{id}/archive:
+    post:
+      operationId: archiveAdminOrder
+      tags: [admin]
+      summary: Archive an order
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Archived order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+  /admin/orders/{id}/restore:
+    post:
+      operationId: restoreAdminOrder
+      tags: [admin]
+      summary: Restore an archived order
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Restored order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
   /admin/summary:
     get:
       operationId: getAdminSummary
@@ -414,7 +549,7 @@ components:
         status:
           $ref: "#/components/schemas/OrderStatus"
         stockReserved:
-          type: boolean
+          type: ["boolean", "null"]
         returnConfirmed:
           type: boolean
         returnedAt:
@@ -433,6 +568,9 @@ components:
           format: date-time
         updatedAt:
           type: string
+          format: date-time
+        archivedAt:
+          type: ["string", "null"]
           format: date-time
       required:
         - id
@@ -460,6 +598,7 @@ components:
         - campaign
         - createdAt
         - updatedAt
+        - archivedAt
     OrderUpdate:
       type: object
       properties:
@@ -467,8 +606,9 @@ components:
           $ref: "#/components/schemas/OrderStatus"
         internalNote:
           type: ["string", "null"]
-        confirmReturn:
-          type: boolean
+        reason:
+          type: ["string", "null"]
+          maxLength: 500
     AdminOrdersPage:
       type: object
       properties:
@@ -478,9 +618,46 @@ components:
             $ref: "#/components/schemas/Order"
         total:
           type: integer
+        viewCounts:
+          type: object
+          properties:
+            active:
+              type: integer
+            archived:
+              type: integer
+            all:
+              type: integer
+          required: [active, archived, all]
       required:
         - orders
         - total
+        - viewCounts
+    OrderStatusHistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        previousStatus:
+          $ref: "#/components/schemas/OrderStatus"
+        newStatus:
+          $ref: "#/components/schemas/OrderStatus"
+        changedAt:
+          type: string
+          format: date-time
+        adminActor:
+          type: string
+        reason:
+          type: ["string", "null"]
+      required:
+        - id
+        - orderId
+        - previousStatus
+        - newStatus
+        - changedAt
+        - adminActor
+        - reason
     EventInput:
       type: object
       properties:

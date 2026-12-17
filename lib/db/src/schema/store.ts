@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   integer,
+  index,
   jsonb,
   pgTable,
   serial,
@@ -72,9 +73,10 @@ export const ordersTable = pgTable("orders", {
   address: text("address").notNull(),
   deliveryType: text("delivery_type").notNull(),
   status: text("status").notNull().default("new"),
-  stockReserved: boolean("stock_reserved").notNull().default(true),
+  stockReserved: boolean("stock_reserved"),
   returnConfirmed: boolean("return_confirmed").notNull().default(false),
   returnedAt: timestamp("returned_at", { withTimezone: true }),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   notes: text("notes"),
   internalNote: text("internal_note"),
   source: text("source"),
@@ -85,7 +87,25 @@ export const ordersTable = pgTable("orders", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .default(sql`now()`),
-});
+}, (table) => [
+  index("orders_archived_created_idx").on(table.archivedAt, table.createdAt, table.id),
+]);
+
+export const orderStatusHistoryTable = pgTable("order_status_history", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => ordersTable.id, { onDelete: "cascade" }),
+  previousStatus: text("previous_status").notNull(),
+  newStatus: text("new_status").notNull(),
+  changedAt: timestamp("changed_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  adminActor: text("admin_actor").notNull().default("Admin"),
+  reason: text("reason"),
+}, (table) => [
+  index("order_status_history_order_changed_idx").on(table.orderId, table.changedAt, table.id),
+]);
 
 export const eventsTable = pgTable("events", {
   id: serial("id").primaryKey(),
@@ -108,6 +128,7 @@ export const insertEventSchema = createInsertSchema(eventsTable);
 export type Product = typeof productsTable.$inferSelect;
 export type DeliveryRate = typeof deliveryRatesTable.$inferSelect;
 export type Order = typeof ordersTable.$inferSelect;
+export type OrderStatusHistory = typeof orderStatusHistoryTable.$inferSelect;
 export type Event = typeof eventsTable.$inferSelect;
 export type ProductSpec = Product["specs"][number];
 export type InsertOrder = z.infer<typeof insertOrderSchema>;

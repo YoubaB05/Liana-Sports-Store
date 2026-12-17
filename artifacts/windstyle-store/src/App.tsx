@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
+  Archive,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -8,6 +9,8 @@ import {
   PackageCheck,
   Phone,
   RefreshCw,
+  RotateCcw,
+  Search,
   ShoppingBag,
   X,
 } from 'lucide-react';
@@ -16,10 +19,17 @@ import {
   DeliveryType,
   OrderStatus,
   type Order,
+  getListAdminOrderStatusHistoryQueryKey,
   getGetAdminSummaryQueryKey,
   getListAdminOrdersQueryKey,
+  useArchiveAdminOrder,
+  useConfirmAdminOrderInventoryReturn,
   useGetAdminSummary,
+  useListAdminOrderStatusHistory,
   useListAdminOrders,
+  useReleaseAdminOrderInventory,
+  useReserveAdminOrderInventory,
+  useRestoreAdminOrder,
   useUpdateAdminOrder,
   setBaseUrl,
   setAuthTokenGetter,
@@ -51,23 +61,6 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   [OrderStatus.refused]: 'Refusée',
   [OrderStatus.cancelled]: 'Annulée',
 };
-
-const STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  [OrderStatus.new]: [OrderStatus.confirmed, OrderStatus.cancelled],
-  [OrderStatus.confirmed]: [OrderStatus.shipped, OrderStatus.cancelled],
-  [OrderStatus.shipped]: [OrderStatus.delivered, OrderStatus.refused],
-  [OrderStatus.delivered]: [],
-  [OrderStatus.refused]: [],
-  [OrderStatus.cancelled]: [],
-};
-
-function availableStatusOptions(order: Order): OrderStatus[] {
-  const next = [...STATUS_TRANSITIONS[order.status]];
-  if (order.status === OrderStatus.refused && order.returnConfirmed && !order.stockReserved) {
-    next.push(OrderStatus.confirmed);
-  }
-  return [order.status, ...next];
-}
 
 function getApiErrorMessage(error: unknown, fallback: string): string {
   if (typeof error === 'object' && error !== null) {
@@ -136,15 +129,20 @@ function Admin() {
   const [token, setToken] = useState(() => window.localStorage.getItem(ADMIN_TOKEN_KEY) || '');
   const [draftToken, setDraftToken] = useState(token);
   const [filter, setFilter] = useState<'all' | OrderStatus>('all');
+  const [view, setView] = useState<'active' | 'archived' | 'all'>('active');
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const params =
-    filter === 'all'
-      ? { limit: PAGE_SIZE, offset: page * PAGE_SIZE }
-      : { limit: PAGE_SIZE, offset: page * PAGE_SIZE, status: filter };
+  const params = {
+    limit: PAGE_SIZE,
+    offset: page * PAGE_SIZE,
+    view,
+    ...(filter === 'all' ? {} : { status: filter }),
+    ...(search.trim() ? { q: search.trim() } : {}),
+  };
   const isAuthenticated = Boolean(token);
   const {
     data: summary,
@@ -180,6 +178,11 @@ function Admin() {
   const totalOrders = ordersPage?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalOrders / PAGE_SIZE));
   const updateOrder = useUpdateAdminOrder();
+  const releaseInventory = useReleaseAdminOrderInventory();
+  const confirmInventoryReturn = useConfirmAdminOrderInventoryReturn();
+  const reserveInventory = useReserveAdminOrderInventory();
+  const archiveOrder = useArchiveAdminOrder();
+  const restoreOrder = useRestoreAdminOrder();
 
   useEffect(() => {
     document.documentElement.lang = 'fr';
@@ -188,7 +191,7 @@ function Admin() {
 
   useEffect(() => {
     setPage(0);
-  }, [filter]);
+  }, [filter, view, search]);
 
   useEffect(() => {
     if (selectedOrder) {
@@ -224,9 +227,19 @@ function Admin() {
     getApiErrorStatus(summaryErrorObj) === 401 || getApiErrorStatus(ordersErrorObj) === 401;
 
   const updateStatus = (order: Order, status: OrderStatus) => {
+    if (status === order.status) return;
+    const reason = window.prompt(
+      `Motif facultatif pour le changement ${STATUS_LABELS[order.status]} → ${STATUS_LABELS[status]} :`,
+      '',
+    );
+    if (reason === null) return;
+    if (!window.confirm(
+      `Confirmer le changement de statut de #${order.orderNumber} : ${STATUS_LABELS[order.status]} → ${STATUS_LABELS[status]} ? Aucun stock ne sera modifié.`,
+    )) return;
+
     setFeedback(null);
     updateOrder.mutate(
-      { id: order.id, data: { status } },
+      { id: order.id, data: { status, reason: reason.trim() || null } },
       {
         onSuccess: (updated) => {
           const msg = `Commande #${updated.orderNumber} mise à jour : ${STATUS_LABELS[updated.status]}.`;
@@ -235,6 +248,7 @@ function Admin() {
           if (selectedOrder?.id === updated.id) setSelectedOrder(updated);
           queryClient.invalidateQueries({ queryKey: getListAdminOrdersQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetAdminSummaryQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getListAdminOrderStatusHistoryQueryKey(updated.id) });
         },
         onError: (err) => {
           const msg = getApiErrorMessage(err, 'Impossible de mettre à jour le statut.');
@@ -245,26 +259,70 @@ function Admin() {
     );
   };
 
-  const confirmReturn = (order: Order) => {
+  const updateInventory = (
+    order: Order,
+    operation: 'release' | 'return' | 'reserve',
+  ) => {
+    const confirmation = operation === 'release'
+      ? 'Confirmer que le produit n’a pas été expédié (ou est physiquement disponible), puis remettre sa quantité en stock ?'
+      : operation === 'return'
+        ? 'Confirmer que le produit expédié a physiquement été retourné, puis le remettre en stock ?'
+        : 'Réserver une unité de stock pour cette commande ?';
+    if (!window.confirm(confirmation)) return;
+
     setFeedback(null);
-    updateOrder.mutate(
-      { id: order.id, data: { status: OrderStatus.refused, confirmReturn: true } },
-      {
-        onSuccess: (updated) => {
-          const msg = `Retour physique confirmé pour #${updated.orderNumber} (+${updated.quantity} en stock).`;
-          setFeedback({ type: 'success', message: msg });
-          toast({ title: 'Retour confirmé', description: msg });
-          if (selectedOrder?.id === updated.id) setSelectedOrder(updated);
-          queryClient.invalidateQueries({ queryKey: getListAdminOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetAdminSummaryQueryKey() });
-        },
-        onError: (err) => {
-          const msg = getApiErrorMessage(err, 'Impossible de confirmer le retour.');
-          setFeedback({ type: 'error', message: msg });
-          toast({ title: 'Erreur', description: msg, variant: 'destructive' });
-        },
-      },
-    );
+    const onSuccess = (updated: Order) => {
+      const description = operation === 'release'
+        ? `Réservation libérée pour #${updated.orderNumber}.`
+        : operation === 'return'
+          ? `Retour physique confirmé pour #${updated.orderNumber}.`
+          : `Stock réservé pour #${updated.orderNumber}.`;
+      setFeedback({ type: 'success', message: description });
+      toast({ title: 'Inventaire mis à jour', description });
+      if (selectedOrder?.id === updated.id) setSelectedOrder(updated);
+      queryClient.invalidateQueries({ queryKey: getListAdminOrdersQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListAdminOrderStatusHistoryQueryKey(updated.id) });
+    };
+    const onError = (err: unknown) => {
+      const message = getApiErrorMessage(err, 'Impossible de mettre à jour le stock.');
+      setFeedback({ type: 'error', message });
+      toast({ title: 'Erreur', description: message, variant: 'destructive' });
+    };
+
+    const callbacks = { onSuccess, onError };
+    if (operation === 'release') {
+      releaseInventory.mutate({ id: order.id }, callbacks);
+    } else if (operation === 'return') {
+      confirmInventoryReturn.mutate({ id: order.id }, callbacks);
+    } else {
+      reserveInventory.mutate({ id: order.id }, callbacks);
+    }
+  };
+
+  const updateArchive = (order: Order, archived: boolean) => {
+    if (!window.confirm(
+      archived
+        ? `Archiver #${order.orderNumber} ? Le statut et le stock resteront inchangés.`
+        : `Restaurer #${order.orderNumber} dans les commandes actives ?`,
+    )) return;
+
+    const onSuccess = (updated: Order) => {
+      const message = archived
+        ? `Commande #${updated.orderNumber} archivée.`
+        : `Commande #${updated.orderNumber} restaurée.`;
+      setFeedback({ type: 'success', message });
+      toast({ title: archived ? 'Commande archivée' : 'Commande restaurée', description: message });
+      setSelectedOrder(null);
+      queryClient.invalidateQueries({ queryKey: getListAdminOrdersQueryKey() });
+    };
+    const onError = (err: unknown) => {
+      const message = getApiErrorMessage(err, 'Impossible de modifier l’archivage.');
+      setFeedback({ type: 'error', message });
+      toast({ title: 'Erreur', description: message, variant: 'destructive' });
+    };
+    const callbacks = { onSuccess, onError };
+    if (archived) archiveOrder.mutate({ id: order.id }, callbacks);
+    else restoreOrder.mutate({ id: order.id }, callbacks);
   };
 
   return (
@@ -327,20 +385,53 @@ function Admin() {
         <section className="orders-panel">
           <div className="orders-head">
             <h2>Commandes ({totalOrders})</h2>
-            <select
-              className="filter"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value as 'all' | OrderStatus)}
-              data-testid="select-order-filter"
-            >
-              <option value="all">Toutes les commandes</option>
-              <option value={OrderStatus.new}>Nouvelles</option>
-              <option value={OrderStatus.confirmed}>Confirmées</option>
-              <option value={OrderStatus.shipped}>Expédiées</option>
-              <option value={OrderStatus.delivered}>Livrées</option>
-              <option value={OrderStatus.refused}>Refusées</option>
-              <option value={OrderStatus.cancelled}>Annulées</option>
-            </select>
+            <div className="admin-order-filters">
+              <label className="admin-search">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Client, téléphone ou numéro"
+                  aria-label="Rechercher une commande"
+                  data-testid="input-order-search"
+                />
+              </label>
+              <select
+                className="filter"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value as 'all' | OrderStatus)}
+                data-testid="select-order-filter"
+                aria-label="Filtrer par statut"
+              >
+                <option value="all">Tous les statuts</option>
+                <option value={OrderStatus.new}>Nouvelles</option>
+                <option value={OrderStatus.confirmed}>Confirmées</option>
+                <option value={OrderStatus.shipped}>Expédiées</option>
+                <option value={OrderStatus.delivered}>Livrées</option>
+                <option value={OrderStatus.refused}>Refusées</option>
+                <option value={OrderStatus.cancelled}>Annulées</option>
+              </select>
+            </div>
+          </div>
+          <div className="admin-order-tabs" role="tablist" aria-label="Vue des commandes">
+            {([
+              ['active', 'Actives'],
+              ['archived', 'Archivées'],
+              ['all', 'Toutes'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={view === key}
+                className={view === key ? 'admin-order-tab selected' : 'admin-order-tab'}
+                onClick={() => setView(key)}
+                data-testid={`tab-orders-${key}`}
+              >
+                {label} ({ordersPage?.viewCounts[key] ?? 0})
+              </button>
+            ))}
           </div>
           {feedback && (
             <div
@@ -371,7 +462,15 @@ function Admin() {
           ) : orders.length === 0 ? (
             <div className="empty-orders">
               <ShoppingBag size={28} />
-              <p>{filter === 'all' ? 'Aucune commande pour le moment.' : 'Aucune commande dans ce filtre.'}</p>
+              <p>
+                {search.trim() || filter !== 'all'
+                  ? 'Aucune commande ne correspond à ces filtres.'
+                  : view === 'archived'
+                    ? 'Aucune commande archivée.'
+                    : view === 'all'
+                      ? 'Aucune commande pour le moment.'
+                      : 'Aucune commande active.'}
+              </p>
             </div>
           ) : (
             <>
@@ -384,6 +483,7 @@ function Admin() {
                       <th>Livraison</th>
                       <th>Total</th>
                       <th>Statut</th>
+                      <th>Inventaire</th>
                       <th>Action</th>
                     </tr>
                   </thead>
@@ -415,9 +515,17 @@ function Admin() {
                           <span className={`status status-${order.status}`}>
                             {STATUS_LABELS[order.status]}
                           </span>
-                          {order.status === OrderStatus.refused && !order.returnConfirmed && (
-                            <div className="order-sub">Retour en attente</div>
-                          )}
+                        </td>
+                        <td>
+                          <span className="order-sub">
+                            {order.stockReserved === null
+                              ? 'État inconnu'
+                              : order.stockReserved
+                                ? 'Réservé'
+                                : order.returnConfirmed
+                                  ? 'Retour physique confirmé'
+                                  : 'Réservation libérée'}
+                          </span>
                         </td>
                         <td>
                           <div className="admin-row-actions">
@@ -425,25 +533,26 @@ function Admin() {
                               className="status-select"
                               value={order.status}
                               onChange={(e) => updateStatus(order, e.target.value as OrderStatus)}
-                              disabled={updateOrder.isPending}
+                              disabled={updateOrder.isPending || archiveOrder.isPending || restoreOrder.isPending}
+                              aria-label={`Statut actuel : ${STATUS_LABELS[order.status]}`}
                               data-testid={`select-status-${order.id}`}
                             >
-                              {availableStatusOptions(order).map((status) => (
+                              {Object.values(OrderStatus).map((status) => (
                                 <option key={status} value={status}>{STATUS_LABELS[status]}</option>
                               ))}
                             </select>
-                            {order.status === OrderStatus.refused && order.stockReserved && !order.returnConfirmed && (
-                              <button
-                                type="button"
-                                className="admin-icon-btn admin-return-btn"
-                                onClick={() => confirmReturn(order)}
-                                disabled={updateOrder.isPending}
-                                title="Confirmer le retour physique et remettre en stock"
-                                data-testid={`button-confirm-return-${order.id}`}
-                              >
-                                <PackageCheck size={14} /> Retour reçu
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              onClick={() => updateArchive(order, order.archivedAt === null)}
+                              disabled={archiveOrder.isPending || restoreOrder.isPending}
+                              title={order.archivedAt === null ? 'Archiver sans modifier statut ni stock' : 'Restaurer dans les commandes actives'}
+                              data-testid={`${order.archivedAt === null ? 'button-archive' : 'button-restore'}-${order.id}`}
+                            >
+                              {order.archivedAt === null
+                                ? <><Archive size={14} /> Archiver</>
+                                : <><RotateCcw size={14} /> Restaurer</>}
+                            </button>
                             <button
                               type="button"
                               className="admin-icon-btn"
@@ -489,10 +598,18 @@ function Admin() {
       {selectedOrder && (
         <OrderDetailsModal
           order={selectedOrder}
-          isPending={updateOrder.isPending}
+          isPending={
+            updateOrder.isPending
+            || releaseInventory.isPending
+            || confirmInventoryReturn.isPending
+            || reserveInventory.isPending
+            || archiveOrder.isPending
+            || restoreOrder.isPending
+          }
           onClose={() => setSelectedOrder(null)}
           onUpdateStatus={(status) => updateStatus(selectedOrder, status)}
-          onConfirmReturn={() => confirmReturn(selectedOrder)}
+          onInventoryOperation={(operation) => updateInventory(selectedOrder, operation)}
+          onArchive={() => updateArchive(selectedOrder, selectedOrder.archivedAt === null)}
         />
       )}
     </div>
@@ -504,13 +621,15 @@ function OrderDetailsModal({
   isPending,
   onClose,
   onUpdateStatus,
-  onConfirmReturn,
+  onInventoryOperation,
+  onArchive,
 }: {
   order: Order;
   isPending: boolean;
   onClose: () => void;
   onUpdateStatus: (status: OrderStatus) => void;
-  onConfirmReturn: () => void;
+  onInventoryOperation: (operation: 'release' | 'return' | 'reserve') => void;
+  onArchive: () => void;
 }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -520,13 +639,32 @@ function OrderDetailsModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const inventoryLabel = order.stockReserved
-    ? order.status === OrderStatus.refused
-      ? 'En attente de retour physique (stock réservé)'
-      : 'Stock réservé'
-    : order.returnConfirmed
-      ? 'Stock restitué (retour physique confirmé)'
-      : 'Stock libéré (commande annulée)';
+  const { data: statusHistory, isLoading: statusHistoryLoading, isError: statusHistoryError } =
+    useListAdminOrderStatusHistory(order.id);
+  const dispatchedStatuses: OrderStatus[] = [
+    OrderStatus.shipped,
+    OrderStatus.delivered,
+    OrderStatus.refused,
+  ];
+  const hasDispatched =
+    dispatchedStatuses.includes(order.status)
+    || Boolean(statusHistory?.some((entry) =>
+      dispatchedStatuses.includes(entry.previousStatus)
+      || dispatchedStatuses.includes(entry.newStatus),
+    ));
+  const canReleaseInventory = order.stockReserved === true
+    && (!hasDispatched || order.returnConfirmed);
+  const canConfirmReturn = order.stockReserved === true && hasDispatched;
+  const canReserveInventory = order.stockReserved === false
+    && (order.status === OrderStatus.new || order.status === OrderStatus.confirmed)
+    && (!hasDispatched || order.returnConfirmed);
+  const inventoryLabel = order.stockReserved === null
+    ? 'État du stock inconnu — aucune opération autorisée'
+    : order.stockReserved
+      ? 'Stock réservé'
+      : order.returnConfirmed
+        ? 'Retour physique confirmé; stock disponible'
+        : 'Réservation libérée; stock disponible';
 
   return (
     <div
@@ -543,14 +681,21 @@ function OrderDetailsModal({
             <h2 id="order-modal-title">#{order.orderNumber}</h2>
             <p className="admin-modal-date">Créée le {formatDateTime(order.createdAt)}</p>
           </div>
-          <button
-            type="button"
-            className="admin-icon-btn"
-            onClick={onClose}
-            aria-label="Fermer"
-          >
-            <X size={16} />
-          </button>
+          <div className="admin-row-actions">
+            <button type="button" className="admin-icon-btn" onClick={onArchive} disabled={isPending}>
+              {order.archivedAt === null
+                ? <><Archive size={14} /> Archiver</>
+                : <><RotateCcw size={14} /> Restaurer</>}
+            </button>
+            <button
+              type="button"
+              className="admin-icon-btn"
+              onClick={onClose}
+              aria-label="Fermer"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="admin-modal-grid">
@@ -573,21 +718,45 @@ function OrderDetailsModal({
                 value={order.status}
                 onChange={(e) => onUpdateStatus(e.target.value as OrderStatus)}
                 disabled={isPending}
+                aria-label={`Statut actuel : ${STATUS_LABELS[order.status]}`}
               >
-                {availableStatusOptions(order).map((status) => (
+                {Object.values(OrderStatus).map((status) => (
                   <option key={status} value={status}>{STATUS_LABELS[status]}</option>
                 ))}
               </select>
             </div>
             <span className="admin-detail-sub">{inventoryLabel}</span>
-            {order.status === OrderStatus.refused && order.stockReserved && !order.returnConfirmed && (
+            {canReleaseInventory && (
+              <button
+                type="button"
+                className="admin-icon-btn"
+                onClick={() => onInventoryOperation('release')}
+                disabled={isPending}
+                data-testid={`button-release-stock-${order.id}`}
+              >
+                <PackageCheck size={14} /> Libérer la réservation (+{order.quantity})
+              </button>
+            )}
+            {canConfirmReturn && (
               <button
                 type="button"
                 className="admin-icon-btn admin-return-btn"
-                onClick={onConfirmReturn}
+                onClick={() => onInventoryOperation('return')}
                 disabled={isPending}
+                data-testid={`button-confirm-return-${order.id}`}
               >
-                <PackageCheck size={14} /> Confirmer le retour physique (+{order.quantity} stock)
+                <PackageCheck size={14} /> Confirmer le retour physique (+{order.quantity})
+              </button>
+            )}
+            {canReserveInventory && (
+              <button
+                type="button"
+                className="admin-icon-btn"
+                onClick={() => onInventoryOperation('reserve')}
+                disabled={isPending}
+                data-testid={`button-reserve-stock-${order.id}`}
+              >
+                Réserver à nouveau (−{order.quantity})
               </button>
             )}
           </div>
@@ -620,6 +789,29 @@ function OrderDetailsModal({
             <p className="admin-detail-address">
               {order.notes?.trim() ? order.notes : 'Aucune note client'}
             </p>
+          </div>
+
+          <div className="admin-detail-card admin-detail-full">
+            <span className="admin-detail-label">Historique des statuts</span>
+            {statusHistoryLoading ? (
+              <span className="admin-detail-sub">Chargement…</span>
+            ) : statusHistoryError ? (
+              <span className="admin-detail-sub" role="alert">Impossible de charger l’historique.</span>
+            ) : statusHistory?.length ? (
+              <ol className="admin-status-history">
+                {statusHistory.map((entry) => (
+                  <li key={entry.id}>
+                    <strong>
+                      {STATUS_LABELS[entry.previousStatus]} → {STATUS_LABELS[entry.newStatus]}
+                    </strong>
+                    <span>{formatDateTime(entry.changedAt)} · {entry.adminActor}</span>
+                    {entry.reason && <span>Motif : {entry.reason}</span>}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <span className="admin-detail-sub">Aucun changement enregistré depuis l’activation de l’historique.</span>
+            )}
           </div>
         </div>
       </div>

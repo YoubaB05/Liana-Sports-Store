@@ -25,7 +25,8 @@ export interface Order {
   address: string;
   deliveryType: DeliveryType;
   status: OrderStatus;
-  stockReserved: boolean;
+  /** @nullable */
+  stockReserved: boolean | null;
   returnConfirmed: boolean;
   /** @nullable */
   returnedAt: Date | null;
@@ -39,4 +40,6 @@ export interface Order {
   campaign: string | null;
   createdAt: Date;
   updatedAt: Date;
+  /** @nullable */
+  archivedAt: Date | null;
 }

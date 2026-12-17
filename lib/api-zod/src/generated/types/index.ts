@@ -7,6 +7,7 @@
  */
 
 export * from './adminOrdersPage';
+export * from './adminOrdersPageViewCounts';
 export * from './adminSummary';
 export * from './deliveryRate';
 export * from './deliveryType';
@@ -17,9 +18,11 @@ export * from './eventInputMetadata';
 export * from './eventInputName';
 export * from './healthStatus';
 export * from './listAdminOrdersParams';
+export * from './listAdminOrdersView';
 export * from './order';
 export * from './orderInput';
 export * from './orderStatus';
+export * from './orderStatusHistoryEntry';
 export * from './orderUpdate';
 export * from './product';
 export * from './productSpec';

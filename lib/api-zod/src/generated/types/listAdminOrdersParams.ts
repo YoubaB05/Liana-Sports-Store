@@ -5,10 +5,16 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ListAdminOrdersView } from './listAdminOrdersView';
 import type { OrderStatus } from './orderStatus';
 
 export type ListAdminOrdersParams = {
 status?: OrderStatus;
+view?: ListAdminOrdersView;
+/**
+ * @maxLength 200
+ */
+q?: string;
 /**
  * @minimum 1
  * @maximum 100

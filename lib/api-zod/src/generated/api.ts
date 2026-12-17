@@ -143,7 +143,7 @@ export const CreateOrderResponse = zod.object({
   "address": zod.string(),
   "deliveryType": zod.enum(['home', 'bureau']),
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
-  "stockReserved": zod.boolean(),
+  "stockReserved": zod.boolean().nullable(),
   "returnConfirmed": zod.boolean(),
   "returnedAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullable(),
@@ -151,7 +151,8 @@ export const CreateOrderResponse = zod.object({
   "source": zod.string().nullable(),
   "campaign": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
 })
 
 
@@ -175,6 +176,9 @@ export const CreateEventResponse = zod.object({
 /**
  * @summary List orders for operations
  */
+export const listAdminOrdersQueryViewDefault = `active`;
+export const listAdminOrdersQueryQMax = 200;
+
 export const listAdminOrdersQueryLimitDefault = 50;
 export const listAdminOrdersQueryLimitMax = 100;
 
@@ -185,6 +189,8 @@ export const listAdminOrdersQueryOffsetMin = 0;
 
 export const ListAdminOrdersQueryParams = zod.object({
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']).optional(),
+  "view": zod.enum(['active', 'archived', 'all']).default(listAdminOrdersQueryViewDefault),
+  "q": zod.coerce.string().max(listAdminOrdersQueryQMax).optional(),
   "limit": zod.coerce.number().int().min(1).max(listAdminOrdersQueryLimitMax).default(listAdminOrdersQueryLimitDefault),
   "offset": zod.coerce.number().int().min(listAdminOrdersQueryOffsetMin).default(listAdminOrdersQueryOffsetDefault)
 })
@@ -207,7 +213,7 @@ export const ListAdminOrdersResponse = zod.object({
   "address": zod.string(),
   "deliveryType": zod.enum(['home', 'bureau']),
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
-  "stockReserved": zod.boolean(),
+  "stockReserved": zod.boolean().nullable(),
   "returnConfirmed": zod.boolean(),
   "returnedAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullable(),
@@ -215,9 +221,15 @@ export const ListAdminOrdersResponse = zod.object({
   "source": zod.string().nullable(),
   "campaign": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
 })),
-  "total": zod.number().int()
+  "total": zod.number().int(),
+  "viewCounts": zod.object({
+  "active": zod.number().int(),
+  "archived": zod.number().int(),
+  "all": zod.number().int()
+})
 })
 
 
@@ -228,10 +240,14 @@ export const UpdateAdminOrderParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const updateAdminOrderBodyReasonMax = 500;
+
+
+
 export const UpdateAdminOrderBody = zod.object({
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']).optional(),
   "internalNote": zod.string().nullish(),
-  "confirmReturn": zod.boolean().optional()
+  "reason": zod.string().max(updateAdminOrderBodyReasonMax).nullish()
 })
 
 export const UpdateAdminOrderResponse = zod.object({
@@ -251,7 +267,7 @@ export const UpdateAdminOrderResponse = zod.object({
   "address": zod.string(),
   "deliveryType": zod.enum(['home', 'bureau']),
   "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
-  "stockReserved": zod.boolean(),
+  "stockReserved": zod.boolean().nullable(),
   "returnConfirmed": zod.boolean(),
   "returnedAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullable(),
@@ -259,7 +275,212 @@ export const UpdateAdminOrderResponse = zod.object({
   "source": zod.string().nullable(),
   "campaign": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary List status changes for an order
+ */
+export const ListAdminOrderStatusHistoryParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ListAdminOrderStatusHistoryResponseItem = zod.object({
+  "id": zod.number().int(),
+  "orderId": zod.number().int(),
+  "previousStatus": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "newStatus": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "changedAt": zod.coerce.date(),
+  "adminActor": zod.string(),
+  "reason": zod.string().nullable()
+})
+export const ListAdminOrderStatusHistoryResponse = zod.array(ListAdminOrderStatusHistoryResponseItem)
+
+
+/**
+ * @summary Release an order inventory reservation
+ */
+export const ReleaseAdminOrderInventoryParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ReleaseAdminOrderInventoryResponse = zod.object({
+  "id": zod.number().int(),
+  "orderNumber": zod.string(),
+  "productSlug": zod.string(),
+  "productName": zod.string(),
+  "quantity": zod.number().int(),
+  "productPriceDa": zod.number().int(),
+  "deliveryFeeDa": zod.number().int(),
+  "totalDa": zod.number().int(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "wilayaCode": zod.string(),
+  "wilaya": zod.string(),
+  "commune": zod.string(),
+  "address": zod.string(),
+  "deliveryType": zod.enum(['home', 'bureau']),
+  "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean().nullable(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
+  "notes": zod.string().nullable(),
+  "internalNote": zod.string().nullable(),
+  "source": zod.string().nullable(),
+  "campaign": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Confirm a physical return and restore inventory
+ */
+export const ConfirmAdminOrderInventoryReturnParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ConfirmAdminOrderInventoryReturnResponse = zod.object({
+  "id": zod.number().int(),
+  "orderNumber": zod.string(),
+  "productSlug": zod.string(),
+  "productName": zod.string(),
+  "quantity": zod.number().int(),
+  "productPriceDa": zod.number().int(),
+  "deliveryFeeDa": zod.number().int(),
+  "totalDa": zod.number().int(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "wilayaCode": zod.string(),
+  "wilaya": zod.string(),
+  "commune": zod.string(),
+  "address": zod.string(),
+  "deliveryType": zod.enum(['home', 'bureau']),
+  "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean().nullable(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
+  "notes": zod.string().nullable(),
+  "internalNote": zod.string().nullable(),
+  "source": zod.string().nullable(),
+  "campaign": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Reserve inventory for an order
+ */
+export const ReserveAdminOrderInventoryParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ReserveAdminOrderInventoryResponse = zod.object({
+  "id": zod.number().int(),
+  "orderNumber": zod.string(),
+  "productSlug": zod.string(),
+  "productName": zod.string(),
+  "quantity": zod.number().int(),
+  "productPriceDa": zod.number().int(),
+  "deliveryFeeDa": zod.number().int(),
+  "totalDa": zod.number().int(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "wilayaCode": zod.string(),
+  "wilaya": zod.string(),
+  "commune": zod.string(),
+  "address": zod.string(),
+  "deliveryType": zod.enum(['home', 'bureau']),
+  "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean().nullable(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
+  "notes": zod.string().nullable(),
+  "internalNote": zod.string().nullable(),
+  "source": zod.string().nullable(),
+  "campaign": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Archive an order
+ */
+export const ArchiveAdminOrderParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ArchiveAdminOrderResponse = zod.object({
+  "id": zod.number().int(),
+  "orderNumber": zod.string(),
+  "productSlug": zod.string(),
+  "productName": zod.string(),
+  "quantity": zod.number().int(),
+  "productPriceDa": zod.number().int(),
+  "deliveryFeeDa": zod.number().int(),
+  "totalDa": zod.number().int(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "wilayaCode": zod.string(),
+  "wilaya": zod.string(),
+  "commune": zod.string(),
+  "address": zod.string(),
+  "deliveryType": zod.enum(['home', 'bureau']),
+  "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean().nullable(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
+  "notes": zod.string().nullable(),
+  "internalNote": zod.string().nullable(),
+  "source": zod.string().nullable(),
+  "campaign": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Restore an archived order
+ */
+export const RestoreAdminOrderParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const RestoreAdminOrderResponse = zod.object({
+  "id": zod.number().int(),
+  "orderNumber": zod.string(),
+  "productSlug": zod.string(),
+  "productName": zod.string(),
+  "quantity": zod.number().int(),
+  "productPriceDa": zod.number().int(),
+  "deliveryFeeDa": zod.number().int(),
+  "totalDa": zod.number().int(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "wilayaCode": zod.string(),
+  "wilaya": zod.string(),
+  "commune": zod.string(),
+  "address": zod.string(),
+  "deliveryType": zod.enum(['home', 'bureau']),
+  "status": zod.enum(['new', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refused']),
+  "stockReserved": zod.boolean().nullable(),
+  "returnConfirmed": zod.boolean(),
+  "returnedAt": zod.coerce.date().nullable(),
+  "notes": zod.string().nullable(),
+  "internalNote": zod.string().nullable(),
+  "source": zod.string().nullable(),
+  "campaign": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "archivedAt": zod.coerce.date().nullable()
 })
 
 
